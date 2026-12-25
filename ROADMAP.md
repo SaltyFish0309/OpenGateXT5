@@ -1,6 +1,6 @@
 # OpenGateXT5 Roadmap & Hardware Feasibility Matrix
 
-This document tracks hardware-verified milestones on `main`, active Stage 3 target specifications on `dev`, and specifications that are **proven physically or architecturally infeasible** on the Fujifilm X-T5 (X-Processor 5, official firmware `Ver. 4.32`).
+This document tracks the hardware-verified milestones on `main` (Stages 1 to 3, current release `v0.3.0`) and the specifications that are **proven physically or architecturally infeasible** on the Fujifilm X-T5 (X-Processor 5, official firmware `Ver. 4.32`).
 
 ---
 
@@ -16,7 +16,7 @@ This document tracks hardware-verified milestones on `main`, active Stage 3 targ
   - Clap A/V sync verified within **`~13 ms`** (`< 0.5` frame at `23.976 fps`).
   - Continuous **`5m 21s` (`7,704` frames, `14.14 GB`)** stress test at 26 °C: `DROP_FRM = 0`, `CWAIT_max = 0`, `SEC_max = 3 / 7`, `H265_max = 26 ms` (vs `41.71 ms` frame budget), `0` hardware error flags, and `0` thermal warnings.
 
-### Stage 2 — Full `6.2K 3:2` Open Gate Camera Lifecycle (**Done — Current `main`**)
+### Stage 2 — Full `6.2K 3:2` Open Gate Camera Lifecycle (**Done**)
 
 Full hardware report: [`analysis/STAGE2_HARDWARE_REPORT.md`](analysis/STAGE2_HARDWARE_REPORT.md).
 
@@ -29,35 +29,41 @@ Full hardware report: [`analysis/STAGE2_HARDWARE_REPORT.md`](analysis/STAGE2_HAR
 
 ---
 
-## 2. Target Specifications (Stage 3 Roadmap — Active on `dev`)
+## 2. Stage 3 — Full Open Gate Matrix (Hardware Verified, `v0.3.0`)
 
-### Stage 3.1 — PC-Friendly `4:2:0 10-bit`, Full Bitrate Ladder & `24p / 25p` (**In Progress on `dev`**)
+Full hardware report: [`analysis/STAGE3_HARDWARE_REPORT.md`](analysis/STAGE3_HARDWARE_REPORT.md). Its section 5 lists which combinations have a recorded clip and which passed emulated checks only.
+
+### Stage 3.1 — PC-Friendly `4:2:0 10-bit`, Full Bitrate Ladder & `24p / 25p` (**Hardware Verified — Done**)
 
 - **`H.265 4:2:0 10-bit Long GOP` at `6240 x 4160`** (codec row `4`):
-  - Enables **native hardware GPU decoding on NVIDIA GeForce RTX 40-series** (verified on RTX 4070 Ti, Main 10 Level 6.1) as well as AMD, Intel, and Apple GPUs.
+  - **Native hardware GPU decoding on NVIDIA GeForce RTX 40-series**: all nine `4:2:0` camera clips decoded on an RTX 4070 Ti (NVDEC, Main 10 Level 6.1) with 0 errors.
   - Reduces uncompressed `aEncYC` frame traffic by **25%** (`54.31 MB` vs `72.42 MB` per frame; `1,302 MB/s` vs `1,736 MB/s` per pass at `23.976 fps`).
-- **Complete Long GOP bitrate ladder**: Unlock `50 Mbps` alongside `100 / 200 / 360 Mbps` for both `4:2:0` and `4:2:2` at `6240 x 4160` (`0.080` to `0.578` bpp at `23.98p`).
+- **Complete Long GOP bitrate ladder**: `50 / 100 / 200 / 360 Mbps` for both `4:2:0` and `4:2:2` at `6240 x 4160`. Camera clips measured `48.1`, `96.8`, `194.1` and `348.7 Mbps`.
 - **`24.00p` & `25.00p` true 12-bit full-sensor frame rates**:
   - `24.00p` (`41.67 ms` period, `5,882` lines on Row 99, `623.0 MP/s` encoder rate).
-  - `25.00p` (`40.00 ms` period, `5,647` lines via spare Row 92 with Row 28 12-bit registers and `readout_us = 41,000` sleep lock, `649.0 MP/s` encoder rate — below stock `6.2K 16:9 29.97p` at `656.4 MP/s`).
-- **Movie Custom Banks `C1–C7` physical camera verification**: Verify end-to-end save/recall/power-cycle behavior across all 7 custom banks (`+0x7C8A + 0x400*n`) on physical hardware.
+  - `25.00p` (`40.00 ms` period, `5,647` lines on spare Row 92 with Row 28 12-bit registers, `649.0 MP/s` encoder rate — below stock `6.2K 16:9 29.97p` at `656.4 MP/s`).
+- **Movie Custom Banks `C1–C7` safety**: The settings backup never holds a 3:2 size in any bank. A C1 bank saved in `6.2K 3:2` came up as `6.2K 16:9` on stock firmware without error `0x901C`.
 
-### Stage 3.2 — `6.2K 3:2` at `29.97p` via 10-Bit Full-Sensor Readout (**Planned**)
+### Stage 3.2 — `6.2K 3:2` at `29.97p` via 10-Bit Full-Sensor Readout (**Hardware Verified — Done**)
 
 - **`29.97p` (`30000/1001`, `33.367 ms` frame budget)** using **10-bit full-sensor readout** (`Row 49` registers on spare `Row 94`, `432` clocks/line at `72 MHz` = `6.000 us/line` across `5,308` lines):
   - Reduces full-sensor active readout / rolling shutter from **`37.60 ms` (12-bit)** to **`31.85 ms` (10-bit)** — **`15.3%` less rolling shutter**, leaving `1.52 ms` sensor vertical blanking margin at `29.97p`.
-  - **Hardware gate**: Subject to physical camera verification that the ISP `RAW -> YC` strip pipeline completes full-area `7728 x 5152` conversion (`1,193 MP/s`) within the `33.367 ms` frame period without encoder queue stall (`CWAIT_max = 0`, `DROP_FRM = 0`).
+  - **Hardware gate passed**: the ISP `RAW -> YC` strip pipeline converts the full `7728 x 5152` area in at most `32 ms` (0 conversions over a frame period), with `H265_max = 26 ms` and `DROP_FRM = 0`.
+  - **Brightness check passed**: the 10-bit picture is within `1.4%` of the 12-bit one in mean luma code value.
+  - Longest clip: `76.076 s` / `2,280` frames in `4:2:2` at `349.4 Mbps` with 0 decode errors.
 
-### Stage 3.3 — Oversampled `4K 3:2` (`3840 x 2560`) incl. `All-Intra` (**Planned**)
+### Stage 3.3 — Oversampled `4K 3:2` (`3840 x 2560`) incl. `All-Intra` (**Hardware Verified — Done**)
 
 - **Exact 3:2 full-sensor oversampled `3840 x 2560`**:
   - Downsampled in one hardware resizer pass (`2.0125x` via 2:1 pre-reduction + `4121/4096` fine step) from the full `7728 x 5152` 3:2 active sensor area.
   - Exact multiple of `32 x 32` HEVC CTBs (`120 x 80` blocks, zero conformance crop flags) and **single-tile encoding** (`<= 4096` width — zero vertical tile seam).
   - Fits cleanly inside stock `4K HQ` buffer variant `9` (`73%` of `aEncYC`, `45%` of `a265Ref`).
 - **Codec & GOP matrix**:
-  - `H.265 4:2:2 10-bit` and `H.265 4:2:0 10-bit` in **both Long GOP (`50 / 100 / 200 / 360 Mbps`)** and **`All-Intra` (`360 Mbps`, `1.53 bpp`)**.
-  - Frame rates: `23.98p`, `24.00p`, `25.00p` (12-bit full-sensor), plus `29.97p` (10-bit Row 49, subject to Stage 3.2 RAW-to-YC hardware timing gate).
-- **Full UI lifecycle**: Dedicated 9th Movie Mode menu entry (unused size ID `10`, class `9` + aspect `3:2`), in-place custom `4K 3:2` bitmap icon (`66 x 32` main menu / `80 x 48` Q menu), jump-free 3:2 live view, in-camera playback, and NVRAM stock-boot safety.
+  - `H.265 4:2:2 10-bit` and `H.265 4:2:0 10-bit` in **both Long GOP (`50 / 100 / 200 / 360 Mbps`)** and **`All-Intra` (`360 Mbps`)**.
+  - Frame rates: `23.98p`, `24.00p`, `25.00p` (12-bit full-sensor), plus `29.97p` (10-bit full-sensor).
+  - At `29.97p` `All-Intra 360 Mbps` the camera measured RAW-to-YC `31 ms`, `H265_max = 24 ms` and `DROP_FRM = 0`.
+- **Full UI lifecycle**: Dedicated 9th Movie Mode menu entry (unused size ID `10`, class `9` + aspect `3:2`), custom `4K 3:2` vector icons (GVFF, `66 x 32` main menu / `80 x 48` Q menu, composed at build time from the user's own firmware file), the label `3840 x 2560`, 3:2 live view, full-screen in-camera playback, and stock boot from `4K 3:2` into `4K HQ 16:9`.
+- **Touch-AF fix for both 3:2 sizes**: AF scan modes no longer apply the 16:9 crop, which had zoomed the live view in by `1.235x` until focus locked.
 
 ---
 
@@ -69,7 +75,8 @@ Each item below has been ruled out by direct sensor register timing analysis, AA
 |---|---|---|
 | **`50p / 59.94p` Full-Sensor Open Gate** (`6.2K 3:2` or oversampled `4K 3:2`) | **Physically Impossible** | The fastest full-width (`7,776 px`) full-height (`5,308` lines) sensor readout mode in the X-T5 is **10-bit Row 49** (`432` clocks/line at `72 MHz` = `6.000 us/line`), which takes **`31.848 ms/frame` (`31.40 fps` hard physical ceiling)** vs `20.000 ms` (`50p`) and `16.683 ms` (`59.94p`). Reaching `50p` at 10-bit would also require `~20.7 Gbit/s` across the sensor link (above the `14.25 Gbit/s` peak of any stock row), and the H.265 hardware encoder takes `23–26 ms/frame` at `6240 x 4160`. Stock 60p rows use `228`-clock half-width (`3,888 px`) subsampled/cropped readouts, not full-sensor oversampling. |
 | **`H.264` (`AVC`, Long GOP or All-Intra) at `6.2K 3:2` or `4K 3:2` (`3840 x 2560`)** | **Hardware / Library Hard Limit** | Emulating the X-T5 H.264 encoder library confirms width setter `0x013CC338` caps width at **`4096`** and height setter `0x013CC3CC` caps height at **`2160`** (returning error `-30` / `0x100` for `2560`, `3510`, and `4160`). Furthermore, hardware height register `0xFFD15304` uses a 12-bit field (`<= 4095`), making `4160` unrepresentable in silicon, and `3840 x 2560` (`38,400` macroblocks) exceeds H.264 Level 5.2 (`36,864`). **Use `H.265 4:2:0 10-bit` (Stage 3.1 / 3.3) for universal PC GPU hardware decoding instead.** |
-| **`6.2K 3:2 All-Intra`** (`6240 x 4160`) | **Dropped / Out of Scope** | Matching stock `4K HQ` All-Intra quality density at `6240 x 4160` (`3.12x` pixel count of `3840 x 2160`) requires **`~720 Mbps` (`90 MB/s` sustained)**, sitting right at the absolute write ceiling of V90 SD cards and near the `800 Mbps` bitstream ring limit with minimal thermal or media safety margin. **`All-Intra 360 Mbps` is instead supported on oversampled `4K 3:2` (`3840 x 2560`) in Stage 3.3 (`1.53 bpp`).** |
+| **`6.2K 3:2 All-Intra`** (`6240 x 4160`) | **Dropped / Out of Scope** | Matching stock `4K HQ` All-Intra quality density at `6240 x 4160` (`3.12x` pixel count of `3840 x 2160`) requires **`~720 Mbps` (`90 MB/s` sustained)**, sitting right at the absolute write ceiling of V90 SD cards and near the `800 Mbps` bitstream ring limit with minimal thermal or media safety margin. **`All-Intra 360 Mbps` is instead supported on oversampled `4K 3:2` (`3840 x 2560`) since Stage 3.3 (`1.53 bpp`).** |
+| **`7.7K` / 40 MP un-oversampled** (`7728 x 5152`) | **Unsupported in Firmware / Above HEVC Level 6.2** | The firmware has no recording size above the 6.2K class. The next class up, 8K (class `11`, `7680 x 4320`), has no recording buffer table, is refused by the movie-mode allow-list, and stops the encoder clock setup in an endless loop (`RMVF_CLK`, `0x02DB7DD0`); `6.2K` already uses the fastest encoder clock setting in the firmware. `7728 x 5152` is also `39,814,656` luma samples per picture, above the `35,651,584` limit of HEVC Levels 6 to 6.2. **Both 3:2 sizes read the full `7728 x 5152` area and downsample it instead.** |
 | **`4096 x 2730` or `4096 x 2736` (`4K 3:2` DCI-width variants)** | **Invalid Geometry** | `2730` is not divisible by `32`, `16`, or `8` (violating resizer block alignment and HEVC CTB boundaries). `4096 x 2736` requires `5,162` active sensor lines at 3:2 aspect, exceeding the sensor's **`5,152` active lines**. **`3840 x 2560`** is exact `3:2` (`1.5000`) and an exact multiple of `32` in both dimensions (`120 x 80` CTBs). |
 | **`400 Mbps` Bitrate** | **Unsupported in Firmware** | `400 Mbps` has no entry in the firmware's record-mode table (`0x014E6D98`) or encoder bitrate table (`0x03787B90`); selecting it causes table search loops to hang. Stock XP5 H.265 hardware tiers top out at **`360 Mbps`** (`50 / 100 / 200 / 360 Mbps`). |
 | **Internal `Apple ProRes` at `3:2`** | **Unsupported in Firmware** | Fujifilm X-T5 firmware contains no internal ProRes record-mode or codec UI entries (`ProRes` rows `7..9` are absent from X-T5 movie codec menus and have zero `3:2` entries in `0x014E6DAC`, hanging mode lookup). |

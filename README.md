@@ -2,14 +2,15 @@
 
 [![CI](https://github.com/SaltyFish0309/OpenGateXT5/actions/workflows/ci.yml/badge.svg)](https://github.com/SaltyFish0309/OpenGateXT5/actions/workflows/ci.yml)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
-[![Target Firmware](https://img.shields.io/badge/Fujifilm%20X--T5-Ver.%204.32-darkgreen.svg)](analysis/STAGE2_HARDWARE_REPORT.md)
+[![Target Firmware](https://img.shields.io/badge/Fujifilm%20X--T5-Ver.%204.32-darkgreen.svg)](analysis/STAGE3_HARDWARE_REPORT.md)
 
-**RAM-only full-sensor 3:2 Open Gate video mod (`6240 x 4160`) for the Fujifilm X-T5 (official firmware Ver. 4.32).**
+**RAM-only full-sensor 3:2 Open Gate video mod (`6240 x 4160` and oversampled `3840 x 2560`) for the Fujifilm X-T5 (official firmware Ver. 4.32).**
 
-`OpenGateXT5` unlocks the X-T5's uncropped 40 MP 3:2 BSI CMOS sensor (`7728 x 5152` active area) for true 12-bit Open Gate `6240 x 4160` H.265 10-bit video recording, complete with a dedicated 8th Movie Mode menu entry (`6.2K 3:2`), jump-free 3:2 LCD/EVF live view, aligned AF/face coordinates, in-camera playback, and automatic NVRAM stock-boot safety.
+`OpenGateXT5` unlocks the X-T5's uncropped 40 MP 3:2 BSI CMOS sensor (`7728 x 5152` active area) for Open Gate H.265 10-bit video in two sizes: **`6.2K 3:2` (`6240 x 4160`)** and oversampled **`4K 3:2` (`3840 x 2560`)**, at `23.98p`, `24p`, `25p` and `29.97p`. Both have their own Movie Mode menu entries, jump-free 3:2 LCD/EVF live view, aligned AF/face coordinates, in-camera playback, and automatic NVRAM stock-boot safety.
 
-- **Hardware Verification Report (`main` — Stage 2)**: [`analysis/STAGE2_HARDWARE_REPORT.md`](analysis/STAGE2_HARDWARE_REPORT.md)
-- **Target Specifications & Hardware Limits Roadmap**: [`ROADMAP.md`](ROADMAP.md)
+- **Hardware Verification Report (`v0.3.0` — Stage 3)**: [`analysis/STAGE3_HARDWARE_REPORT.md`](analysis/STAGE3_HARDWARE_REPORT.md)
+- **Earlier Hardware Verification Report (Stage 2)**: [`analysis/STAGE2_HARDWARE_REPORT.md`](analysis/STAGE2_HARDWARE_REPORT.md)
+- **Milestones & Hardware Limits Roadmap**: [`ROADMAP.md`](ROADMAP.md)
 - **Contribution Policy**: [`CONTRIBUTING.md`](CONTRIBUTING.md)
 
 > [!WARNING]
@@ -31,34 +32,50 @@ Prominent credit goes to **[`justjake/fujimod`](https://github.com/justjake/fuji
 
 ---
 
-## Hardware-Verified Capabilities (`main` — Stage 2)
+## Hardware-Verified Capabilities (`v0.3.0` — Stage 3)
 
-Every capability on `main` has been verified on a physical Fujifilm X-T5 (`Ver. 4.32`, `InternalVersion: 2.18`). See [`analysis/STAGE2_HARDWARE_REPORT.md`](analysis/STAGE2_HARDWARE_REPORT.md) for deterministic stream diagnostics and live recorder telemetry.
+Stage 3 was verified on a physical Fujifilm X-T5 (`Ver. 4.32`, `InternalVersion: 2.18`). [`analysis/STAGE3_HARDWARE_REPORT.md`](analysis/STAGE3_HARDWARE_REPORT.md) holds the stream diagnostics and live recorder telemetry. Not every combination below has its own test clip: [section 5 of the report](analysis/STAGE3_HARDWARE_REPORT.md#5-what-the-recorded-clips-cover) lists which were recorded on the camera and which passed emulated checks only.
 
-- **`6.2K 3:2` Full-Sensor Open Gate (`6240 x 4160`)**:
-  - 100% uncropped full-sensor **12-bit** readout (`7728 x 5152` active sensor area downsampled in hardware to `6240 x 4160` — `1.250x` wider horizontal FOV and `1.481x` taller vertical FOV than stock cropped `6.2K 16:9`).
-  - **`H.265 4:2:2 10-bit Long GOP`** (`hevc` Rext, `yuv422p10le`, HEVC Level 6.1, 2-tile `2112 + 4128`) at **`23.98p` (`24000/1001`)** with selectable **`100 / 200 / 360 Mbps`** bitrates and 24-bit linear PCM audio (~13 ms A/V clap sync).
-- **Dedicated 8th Movie Mode Menu Entry**:
-  - Adds `6.2K 3:2` (`6240 x 4160`) as an 8th row in both the main Movie Mode screen and the Q Menu while **preserving all 7 stock movie sizes** (including stock `6.2K 16:9` across `29.97p / 25p / 24p / 23.98p`, 4 codecs, and `50–360 Mbps`, plus isolated stock `4K HQ`).
+| | `6.2K 3:2` (8th menu entry) | `4K 3:2` (9th menu entry) |
+|---|---|---|
+| **Recorded size** | `6240 x 4160` | `3840 x 2560`, oversampled from the full sensor |
+| **Sensor area** | full `7728 x 5152`, no crop | full `7728 x 5152`, no crop |
+| **Frame rates** | `23.98p` / `24p` / `25p` / `29.97p` | `23.98p` / `24p` / `25p` / `29.97p` |
+| **Sensor readout** | 12-bit; 10-bit at `29.97p` | 12-bit; 10-bit at `29.97p` |
+| **H.265 10-bit** | `4:2:2` and `4:2:0` | `4:2:2` and `4:2:0` |
+| **Long GOP** | `50 / 100 / 200 / 360 Mbps` | `50 / 100 / 200 / 360 Mbps` |
+| **All-Intra** | not available | `360 Mbps` |
+| **Size after power-off** | `6.2K 16:9` | `4K HQ 16:9` |
+
+- **Full-Sensor Open Gate Field of View**:
+  - `1.250x` wider and `1.481x` taller than stock cropped `6.2K 16:9`. HEVC Level 6.1 with 24-bit linear PCM audio.
+- **GPU-Friendly `4:2:0 10-bit`**:
+  - `Main 10` clips decode in hardware on NVIDIA GeForce RTX 40-series cards. All nine Stage 3 `4:2:0` clips, in both sizes, decoded on an RTX 4070 Ti (NVDEC) with 0 errors.
+- **`29.97p` Through a 10-Bit Full-Sensor Readout**:
+  - A `76 s` / `2,280`-frame `4:2:2` clip at `6240 x 4160` and `349 Mbps` recorded with 0 decode errors and no irregular frame intervals. The 10-bit picture matches the 12-bit one in brightness to within `1.4%`.
+- **Two Dedicated Movie Mode Menu Entries**:
+  - `6.2K 3:2` and `4K 3:2` follow the **7 stock movie sizes** in the main Movie Mode screen and the Q Menu. The stock sizes keep all their options. Unsupported codecs, rates and bitrates are not offered for them.
+  - `4K 3:2` has its own vector icons (GVFF) and the label `3840 x 2560`. The icons are composed at build time from outlines in your own firmware file, so this repository contains no Fujifilm artwork.
 - **Full 3:2 Live View & AF Alignment**:
-  - Native 3:2 live-view geometry on the **LCD (`960 x 640`, full screen, no letterbox bars)**, **EVF (`1280 x 852`)**, and **HDMI preview (`1620 x 1080`)**, with **zero FOV jump on REC** and aligned phase-detect AF / face-tracking boxes.
+  - Native 3:2 live-view geometry on the **LCD (`960 x 640`, full screen, no letterbox bars)**, **EVF (`1280 x 852`)**, and **HDMI preview (`1620 x 1080`)**, with aligned phase-detect AF / face-tracking boxes.
+  - **Touch-AF fix**: the picture no longer zooms in while autofocus is hunting.
 - **In-Camera Thumbnail & Playback**:
-  - Extends the playback overlay resolution table (`0x057DBEE0`) so recorded `6240 x 4160` `.MOV` clips render thumbnails and play back directly on the camera.
-- **Automatic NVRAM Stock-Boot Safety**:
-  - Hooks settings save, load, and backup paths so NVRAM **always stores stock `6.2K 16:9` (`0B 00`)**. Booting stock firmware without the SD card never hits Fujifilm's invalid-setting system error `0x901C`.
+  - Recorded `6240 x 4160` and `3840 x 2560` `.MOV` clips play back full-screen on the camera, including `6240 x 4160` at `29.97p`.
+- **Automatic NVRAM Stock-Boot Safety, Including `C1–C7`**:
+  - The saved settings and the Movie Custom Banks `C1–C7` **always hold a stock 16:9 size** in place of a 3:2 one. Booting stock firmware without the SD card therefore never hits Fujifilm's invalid-setting system error `0x901C`.
 - **Formally Verified 4-Channel DRAM Layout**:
-  - `139` checked 32-bit word edits + `14` resident blobs inside `0x00C90000..0x00CD0000`, passing `13/13` formal DRAM collision and firmware validator (`0x013CF638`) checks (`DROP_FRM = 0`, `CWAIT_max = 0`, `H265_max = 23–26 ms` vs `41.71 ms` frame budget, `5m21s` / `14.14 GB` continuous 360 Mbps stress test with 0 errors).
+  - `218` checked 32-bit word edits + `25` resident blobs inside `0x00C90000..0x00CD0000`, passing `13/13` formal DRAM collision and firmware validator (`0x013CF638`) checks. Recorder telemetry at `29.97p`: `DROP_FRM = 0`, `H265_max = 24–26 ms` and RAW conversion `31–32 ms` vs a `33.37 ms` frame budget. The endurance test (`5m21s` / `14.14 GB` at `23.98p`, 0 errors) was run on an earlier build.
 
 ---
 
 ## Known Limitations & Shooting Constraints
 
-1. **Rolling Shutter (~37.6 ms)**: True 12-bit full-sensor readout (`Row 28` registers, `510` clocks/line at `72 MHz` across `5,308` lines) takes **37.60 ms** (~15% slower than 10-bit full-sensor `31.85 ms`, and slower than stock cropped `6.2K 16:9` at ~26.0 ms). Fast camera pans or whip movements produce noticeably stronger rolling shutter ("jello").
-2. **PC GPU Hardware Decoding (`H.265 4:2:2 10-bit`)**: NVIDIA GeForce RTX 40-series (and older) GPUs and most AMD GPUs lack hardware decode acceleration for 10-bit 4:2:2 HEVC, requiring CPU software decoding or proxies in NLEs (Apple Silicon and Intel Quick Sync / Arc decode 4:2:2 10-bit in hardware). Native GPU-accelerated **`H.265 4:2:0 10-bit`** is scheduled in **Stage 3.1** on `dev`.
-3. **Power-Cycle Reset to `6.2K 16:9`**: By design (for NVRAM stock-boot safety), rebooting the camera resets the active movie size to `6.2K 16:9` even when the boot SD card remains inserted. Re-select `6.2K 3:2` after powering on.
-4. **Movie Custom Banks (`C1–C7`)**: Avoid storing `6.2K 3:2` into Movie Custom Banks `C1–C7` on Stage 2 until physical camera verification is completed in Stage 3.1.
-5. **RAW Buffer Slot Count**: Enlarged `60 MiB` (`0x3C00000`) full-sensor RAW slots allocate **6 slots** (3 on DRAM Ch2 + 3 on DRAM Ch3) across `6.2K` and `4K HQ` (compared to 10 smaller cropped slots in stock firmware).
-6. **Standby Power & Heat**: Standby live view while `6.2K 3:2` is selected reads the full 40 MP sensor continuously in mode `0xD2`, drawing more idle power than cropped standby.
+1. **Rolling Shutter (`37.60 ms` or `31.85 ms`)**: At `23.98p`, `24p` and `25p` the sensor is read in 12 bit (`Row 28` registers, `510` clocks/line at `72 MHz` across `5,308` lines), which takes **37.60 ms**. At `29.97p` it is read in 10 bit (`432` clocks/line), which takes **31.85 ms**, 15.3% less. Both are slower than stock cropped `6.2K 16:9` (~26.0 ms), in both 3:2 sizes, so fast pans or whip movements show stronger rolling shutter ("jello").
+2. **PC GPU Hardware Decoding**: **`H.265 4:2:0 10-bit`** decodes natively on NVIDIA GeForce RTX 40-series cards and is the best choice for editing there. **`H.265 4:2:2 10-bit`** still has no hardware decoding on GeForce RTX 40-series (and older) and most AMD GPUs, so it needs CPU decoding or proxies in NLEs. Apple Silicon and Intel Quick Sync / Arc decode 4:2:2 10-bit in hardware.
+3. **Power-Cycle Reset to 16:9**: By design (for NVRAM stock-boot safety), restarting the camera changes `6.2K 3:2` to `6.2K 16:9` and `4K 3:2` to `4K HQ 16:9`, even when the boot SD card remains inserted. The same applies to 3:2 sizes stored in `C1–C7`. Re-select the 3:2 size after powering on.
+4. **RAW Buffer Slot Count**: Enlarged `60 MiB` (`0x3C00000`) full-sensor RAW slots allocate **6 slots** (3 on DRAM Ch2 + 3 on DRAM Ch3) across `6.2K` and `4K HQ` (compared to 10 smaller cropped slots in stock firmware).
+5. **Standby Power & Heat**: Standby live view in either 3:2 size reads the full 40 MP sensor continuously. This draws more power and produces more heat than cropped standby.
+6. **Long Takes at `29.97p`**: The longest clip recorded so far at `29.97p` is `76 s`, and the longest in `4K 3:2` is `12 s`. Run a full-length test before relying on longer takes.
 
 ---
 
@@ -101,23 +118,25 @@ Every capability on `main` has been verified on a physical Fujifilm X-T5 (`Ver. 
    fujimod-sd-card sd-boot-v1-startup xt5-432 firmware/FWUP0030.DAT .tools/sd-boot-v1-stock
    ```
    *(Expected stock `ffboot.bin` SHA-256: `776150e1368ad7ed5f7dc3bf180e3bc99f6adbd4d0e65070d9da0ac9d3b25987`.)*
-4. **Compile and formally verify the full Stage 2 SD Boot bundle**:
+4. **Compile and formally verify the full Stage 3 SD Boot bundle**:
    ```bash
-   python -m opengate.stage2_lifecycle_patch build \
-     --out-dir .tools/sd-boot-v1-stage2 \
+   python -m opengate.stage3_patch build --preset 3.3 \
+     --out-dir .tools/sd-boot-v1-stage3-3 \
      --stock-ffboot .tools/sd-boot-v1-stock/ffboot.bin \
      --fw-dat firmware/FWUP0030.DAT \
-     --sd-card-exe .tools/fujimod/target/release/fujimod-sd-card \
-     --subsystems core_recording menu liveview playback
+     --sd-card-exe .tools/fujimod/target/release/fujimod-sd-card
    ```
    *(On Windows, pass `.tools/fujimod/target/release/fujimod-sd-card.exe` or omit `--stock-ffboot`, `--fw-dat`, and `--sd-card-exe` to use those exact default paths.)*
-5. **Copy BOTH files together to the root of the Slot 1 FAT32 Boot Card and verify SHA-256**:
-   Copy **both** `marble_init.bin` and `ffboot.bin` from `.tools/sd-boot-v1-stage2/sd_card/` to the root directory (`\`) of your Slot 1 FAT32 card (never mix files across different builds), eject cleanly, and verify their hashes match `.tools/sd-boot-v1-stage2/stage2_build_manifest.json`:
 
-   | Slot 1 Root File | Size (bytes) | Expected Stage 2 SHA-256 |
+   - **Always pass `--preset 3.3`.** Without it the command builds preset `3.1`, which has neither `29.97p` nor `4K 3:2`.
+   - **The unpacked streams from step 2 are required.** The two `4K 3:2` icons are composed during the build from outlines in your own firmware (`firmware/unpacked`), and their SHA-256 is checked. The build stops with an error if the streams are missing or belong to another version.
+5. **Copy BOTH files together to the root of the Slot 1 FAT32 Boot Card and verify SHA-256**:
+   Copy **both** `marble_init.bin` and `ffboot.bin` from `.tools/sd-boot-v1-stage3-3/sd_card/` to the root directory (`\`) of your Slot 1 FAT32 card (never mix files across different builds), eject cleanly, and verify their hashes match `.tools/sd-boot-v1-stage3-3/stage3_3_build_manifest.json`:
+
+   | Slot 1 Root File | Size (bytes) | Expected Stage 3.3 SHA-256 |
    |---|---:|---|
-   | `marble_init.bin` | `145,408` | `08676ed9cdb064a67a8c0584ddb97090bc6a06dc334a4bda9c8d38ebfd08cd65` |
-   | `ffboot.bin` | `96,747,520` | `d4f15df86c2f558bd25b772087ec03bb22c2583b2d6c6fd5cbf62dfc248eea7b` |
+   | `marble_init.bin` | `145,408` | `1bac663a94bcca12c6b18ca417bb0df4a6369ede0842d516e18163913a3a1dc8` |
+   | `ffboot.bin` | `96,747,520` | `53b38f9c056752fead1e116149d0890ac11c7f49c23c8c623c3589fb0e07b550` |
 
 ### 4. Booting into OpenGateXT5 (Battery Re-Insert SD Boot Procedure)
 
@@ -136,12 +155,12 @@ SD Boot v1 runs from the X-Processor 5 cold-reset ROM sequence, which only trigg
 
 - **First-boot checklist**:
   1. Switch to **Movie** mode and set movie destination to **Slot 2**.
-  2. Open **Movie Setting -> Movie Mode** (or press **Q**) and select the **8th entry: `6.2K 3:2` (`6240 x 4160`)** (`23.98p`, `100 / 200 / 360 Mbps`).
+  2. Open **Movie Setting -> Movie Mode** (or press **Q**) and select the **8th entry: `6.2K 3:2` (`6240 x 4160`)** or the **9th entry: `4K 3:2` (`3840 x 2560`)**.
   3. Confirm the LCD fills the entire 3:2 panel (`960 x 640`) with no 16:9 letterbox bars.
   4. Record a 10-second test clip to Slot 2 — confirm zero framing jump when pressing REC and smooth timecode progression.
-  5. Press **Playback** and confirm the `6240 x 4160` clip displays its thumbnail and plays back cleanly with audio.
+  5. Press **Playback** and confirm the 3:2 clip displays its thumbnail and plays back cleanly with audio.
 - **Safe 100% Stock Recovery**:
-  - If the camera ever fails to boot or hangs: switch **OFF**, **remove the battery**, **remove the Slot 1 Boot Card**, **re-insert the battery**, and switch **ON**. Because zero bytes are ever written to internal flash and NVRAM always holds stock `6.2K 16:9`, the camera immediately boots unmodified stock Ver. 4.32 firmware.
+  - If the camera ever fails to boot or hangs: switch **OFF**, **remove the battery**, **remove the Slot 1 Boot Card**, **re-insert the battery**, and switch **ON**. Because zero bytes are ever written to internal flash and NVRAM always holds a stock 16:9 size, the camera immediately boots unmodified stock Ver. 4.32 firmware.
 
 ---
 
@@ -153,10 +172,10 @@ See **[`ROADMAP.md`](ROADMAP.md)** for the complete technical roadmap, frame-tim
 |---|---|---|---|
 | **Stage 1** | `main` | **Done (Hardware Verified)** | True 12-bit full-sensor `6240 x 4160` H.265 4:2:2 10-bit `23.98p` (`360 Mbps`), ~13 ms clap A/V sync, `5m21s` / `14.14 GB` zero-drop endurance test. |
 | **Stage 2** | `main` | **Done (Hardware Verified)** | Complete `6.2K 3:2` lifecycle: 8th Movie Mode menu entry, stock `6.2K 16:9` & `4K HQ` preserved, 3:2 LCD/EVF live view + AF alignment, `100/200/360 Mbps`, in-camera playback, NVRAM stock-boot safety. |
-| **Stage 3.1** | `dev` | **In Progress** | `6.2K 3:2` **`H.265 4:2:0 10-bit Long GOP`** (native NVIDIA RTX 40-series GPU decode, -25% YC DRAM bandwidth), `50 / 100 / 200 / 360 Mbps`, **`24.00p` & `25.00p`** (12-bit full-sensor), C1–C7 bank hardware verification. |
-| **Stage 3.2** | `dev` | **Planned** | `6.2K 3:2` **`29.97p`** via 10-bit full-sensor readout (`Row 49` / spare `Row 94`, `31.85 ms` rolling shutter = `15.3%` faster than 12-bit), gated on hardware RAW-to-YC timing (`< 33.37 ms`). |
-| **Stage 3.3** | `dev` | **Planned** | Oversampled **`4K 3:2` (`3840 x 2560`)** from full sensor (exact 3:2, single-tile, 32x32 CTB aligned) with `H.265 4:2:2 / 4:2:0 10-bit` in **Long GOP (`50–360 Mbps`)** and **`All-Intra` (`360 Mbps`)**, `23.98p–29.97p`, 9th menu row + custom `4K 3:2` icon. |
-| **Out of Scope** | — | **Proven Infeasible** | `50p / 59.94p` full-sensor Open Gate (31.40 fps sensor ceiling), `H.264` at `6.2K 3:2` or `3840 x 2560` (2160px H.264 height cap), `6.2K 3:2 All-Intra`, `4096 x 2730/2736`, `400 Mbps`, internal `ProRes` 3:2 — full proofs in [`ROADMAP.md`](ROADMAP.md). |
+| **Stage 3.1** | `main` | **Done (Hardware Verified)** | `6.2K 3:2` **`H.265 4:2:0 10-bit Long GOP`** (native NVIDIA RTX 40-series GPU decode, -25% YC DRAM bandwidth), `50 / 100 / 200 / 360 Mbps`, **`24.00p` & `25.00p`** (12-bit full-sensor), C1–C7 custom bank safety. |
+| **Stage 3.2** | `main` | **Done (Hardware Verified)** | `6.2K 3:2` **`29.97p`** via 10-bit full-sensor readout (spare `Row 94` with `Row 49` registers, `31.85 ms` rolling shutter = `15.3%` less than 12-bit), measured RAW-to-YC time `32 ms` (`< 33.37 ms`). |
+| **Stage 3.3** | `main` | **Done (Hardware Verified)** | Oversampled **`4K 3:2` (`3840 x 2560`)** from the full sensor with `H.265 4:2:2 / 4:2:0 10-bit` in **Long GOP (`50–360 Mbps`)** and **`All-Intra` (`360 Mbps`)**, `23.98p–29.97p`, 9th menu row + custom `4K 3:2` icons, Touch-AF fix. |
+| **Out of Scope** | — | **Proven Infeasible** | `50p / 59.94p` full-sensor Open Gate (31.40 fps sensor ceiling), `H.264` at `6.2K 3:2` or `3840 x 2560` (2160px H.264 height cap), `6.2K 3:2 All-Intra`, un-oversampled `7.7K` / 40 MP, `4096 x 2730/2736`, `400 Mbps`, internal `ProRes` 3:2 — full proofs in [`ROADMAP.md`](ROADMAP.md). |
 
 ---
 

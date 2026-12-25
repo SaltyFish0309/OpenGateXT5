@@ -3,10 +3,11 @@
 The card holds all four Stage 2 subsystems. Their tables change, and the rules that check and join
 the tables are those of Stage 2. A preset selects the frame rates and sizes:
 
-Stage 3.1, the default, has 6.2K 3:2 at 23.98p, 24p and 25p in 12 bit. It was tested on the camera.
+Stage 3.1, the default, has 6.2K 3:2 at 23.98p, 24p and 25p in 12 bit.
 Stage 3.2 adds 29.97p in 10 bit.
-Stage 3.3 adds 4K 3:2, 3840x2560 from the full sensor, at the same rates. It has not run on a
-camera yet.
+Stage 3.3 adds 4K 3:2, 3840x2560 from the full sensor, at the same rates.
+
+All three were tested on the camera, see analysis/STAGE3_HARDWARE_REPORT.md.
 
 All share Stage 3A, from section 7 of analysis/s3_codecs_bitrates.md, which allows H.265 4:2:0
 10-bit Long GOP and 50 Mbps. It needs no new code. H.264, All-Intra and ProRes stay blocked for
