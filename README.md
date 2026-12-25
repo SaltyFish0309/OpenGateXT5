@@ -162,6 +162,8 @@ See **[`ROADMAP.md`](ROADMAP.md)** for the complete technical roadmap, frame-tim
 
 ## Deterministic Verification Suite
 
+*(Note: `test_validators.py` encodes and probes real 10-bit 4:2:2 HEVC `.MOV` test clips, so `ffmpeg` and `ffprobe` must be available on `PATH`.)*
+
 ```bash
 # Strict AST & style gate (0 '#' comments, 100% type annotations, docstrings, firmware write-safety)
 python -m opengate.lint_gate opengate tests
