@@ -28,6 +28,7 @@ firmware/
 .vscode/
 .idea/
 AGENT*.md
+CLAUDE.md
 PROMPT_OPUS.md
 REPORT.md
 
