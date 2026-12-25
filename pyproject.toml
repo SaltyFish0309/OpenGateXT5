@@ -1,0 +1,35 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "OpenGateXT5"
+version = "0.2.0"
+description = "RAM-only full-sensor 3:2 Open Gate video mod (6240x4160) for Fujifilm X-T5 v4.32"
+readme = "README.md"
+license = { text = "GPL-3.0-only" }
+requires-python = ">=3.10"
+authors = [{ name = "SaltyFish0309" }]
+keywords = ["fujifilm", "x-t5", "open-gate", "firmware", "fujimod", "video"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Science/Research",
+    "License :: OSI Approved :: GNU General Public License v3 (GPLv3)",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Topic :: Multimedia :: Video",
+    "Topic :: System :: Hardware",
+]
+dependencies = [
+    "capstone>=5.0,<6",
+    "numpy>=1.26",
+]
+
+[project.urls]
+Homepage = "https://github.com/SaltyFish0309/OpenGateXT5"
+Issues = "https://github.com/SaltyFish0309/OpenGateXT5/issues"
+"Upstream SD boot toolchain" = "https://github.com/justjake/fujimod"
+
+[tool.setuptools]
+packages = ["opengate"]
