@@ -28,6 +28,7 @@ firmware/
 .vscode/
 .idea/
 AGENT*.md
+CLAUDE.md
 PROMPT_OPUS.md
 REPORT.md
 
@@ -45,6 +46,7 @@ dist/
 # Only curated, hardware-verified reports are published.
 analysis/*
 !analysis/STAGE2_HARDWARE_REPORT.md
+!analysis/STAGE3_HARDWARE_REPORT.md
 
 # Machine-generated spec exports (python -m opengate.verify_all --export-spec docs)
 docs/TRACK_3A_SPEC.json

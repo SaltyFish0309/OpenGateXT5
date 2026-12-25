@@ -75,6 +75,9 @@ from opengate.phase3_patch import (
 MANIFEST_NAME = "stage2_build_manifest.json"
 SECTION5 = Span("Section 5", 0x028EB000, 0x037A6000)
 SECTION5_DATA = Span("Section 5 data", 0x030D7000, 0x037A5000)
+SEGMENT1 = Span("Segment 1", 0x00580000, 0x00C7F1F8)
+SEGMENT1_FILE = DEFAULT_UNPACKED_DIR / "stream-024a0274.bin"
+SEGMENT1_SHA256 = "bc4ed69b2d6781da36146a73a720a72cdd8a1fcc976a77167763540cedaf20e5"
 
 EditRow = tuple[int, int, int, str]
 
@@ -285,17 +288,24 @@ PLAYBACK_STUB_CODE = bytes.fromhex(
 )
 
 
-def _menu_list() -> bytes:
-    """Return the Movie Size rows of one screen: stock order, then 6.2K 3:2 as id 5."""
-    return b"".join(
-        struct.pack("<IIQ", size_id, 0, 0) for size_id in (*MENU_SIZE_IDS, MENU_LIST_END)
-    )
+def menu_list(size_ids: tuple[int, ...]) -> bytes:
+    """Return the Movie Size rows of one screen with the given size ids and the end row."""
+    return b"".join(struct.pack("<IIQ", size_id, 0, 0) for size_id in (*size_ids, MENU_LIST_END))
 
 
-def _menu_labels(rows: tuple[tuple[int, ...], ...]) -> bytes:
+def menu_labels(rows: tuple[tuple[int, ...], ...]) -> bytes:
     """Return label rows of twelve 64-bit fields and the end row, in which every bit is set."""
     labels = (struct.pack(f"<{len(row)}Q", *row).ljust(MENU_LABEL_SIZE, b"\x00") for row in rows)
     return b"".join(labels) + b"\xff" * MENU_LABEL_SIZE
+
+
+def table_stub(code: bytes, table_offset: int, rows: tuple[EditRow, ...]) -> bytes:
+    """Return a stub that carries the words it writes: code, rows of address, old, new, and zeros.
+
+    The stub writes them on the camera, in memory that is loaded after the card image has started.
+    """
+    table = b"".join(struct.pack("<3I", *row[:3]) for row in rows)
+    return code.ljust(table_offset, b"\x00") + table + bytes(12)
 
 
 def _saved_size_table() -> bytes:
@@ -317,9 +327,9 @@ def build_menu_plan() -> RamPatchPlan:
     word keeps the constants of Section 5 writable, because two words of mode 0xD2 lie there. The
     size-id stub returns id 7 for 6.2K unless the aspect is 3:2, so 6.2K 16:9 keeps its own rules.
     """
-    sizes = _menu_list()
-    main_labels = _menu_labels(MAIN_MENU_LABELS)
-    quick_labels = _menu_labels(QUICK_MENU_LABELS)
+    sizes = menu_list(MENU_SIZE_IDS)
+    main_labels = menu_labels(MAIN_MENU_LABELS)
+    quick_labels = menu_labels(QUICK_MENU_LABELS)
     blobs = (
         verified_blob(0x00C90300, sizes, MENU_LIST_SHA256, "screen 0x360 size list"),
         verified_blob(0x00C90390, main_labels, MAIN_LABELS_SHA256, "screen 0x360 size labels"),
@@ -352,8 +362,7 @@ def build_playback_plan() -> RamPatchPlan:
     stub therefore carries the overlay words and writes them once the overlay is mapped, but only
     if all of their old values match.
     """
-    rows = b"".join(struct.pack("<3I", *row[:3]) for row in PLAYBACK_OVERLAY_WORDS)
-    data = PLAYBACK_STUB_CODE.ljust(PLAYBACK_TABLE_OFFSET, b"\x00") + rows + bytes(12)
+    data = table_stub(PLAYBACK_STUB_CODE, PLAYBACK_TABLE_OFFSET, PLAYBACK_OVERLAY_WORDS)
     stub = verified_blob(PLAYBACK_STUB_BASE, data, PLAYBACK_STUB_SHA256, "playback size stub")
     return edit_table("Stage 2 playback", code=PLAYBACK_CODE, blobs=(stub,))
 
@@ -378,7 +387,11 @@ class StageProfile:
     """What tells one stage from another; the composition rules are the same for all of them.
 
     The switched fields are the mode words that the menu stub writes while the camera runs, with
-    their stock and open-gate values. They must hold their stock values in the image.
+    their stock and open-gate values. They must hold their stock values in the image. A stage with
+    a second open-gate size, 4K 3:2, lists the same words again with the values of that size.
+
+    The overlay and Segment 1 words are written by stubs too, because the camera loads both parts
+    after the card image has started. They are checked against the stock files, not patched.
     """
 
     name: str
@@ -386,11 +399,14 @@ class StageProfile:
     lifecycle_plans: Mapping[Subsystem, RamPatchPlan]
     partitions: tuple[ResidentPartition, ...]
     switched_fields: tuple[EditRow, ...]
+    switched_fields_4k: tuple[EditRow, ...] = ()
+    overlay_words: tuple[EditRow, ...] = PLAYBACK_OVERLAY_WORDS
+    segment1_words: tuple[EditRow, ...] = ()
 
     @property
     def switched_addresses(self) -> frozenset[int]:
         """Return the address of every word that the menu stub switches."""
-        return frozenset(row[0] for row in self.switched_fields)
+        return frozenset(row[0] for row in (*self.switched_fields, *self.switched_fields_4k))
 
 
 STAGE2 = StageProfile(
@@ -564,19 +580,52 @@ def read_playback_overlay() -> bytes | None:
     return PLAYBACK_OVERLAY_FILE.read_bytes()
 
 
-def overlay_errors(overlay: bytes) -> list[str]:
-    """Compare the old words that the playback stub expects with the stock overlay."""
+@functools.cache
+def read_segment1() -> bytes:
+    """Return stock Segment 1, which holds the icons and texts, or raise ValueError.
+
+    A missing file is an error, because a stage that needs Segment 1 is made of its contents.
+    """
+    if not SEGMENT1_FILE.is_file():
+        raise ValueError(f"Segment 1 of the firmware is not unpacked at {SEGMENT1_FILE}.")
+    data = SEGMENT1_FILE.read_bytes()
+    actual = hashlib.sha256(data).hexdigest()
+    if actual != SEGMENT1_SHA256:
+        raise ValueError(f"{SEGMENT1_FILE.name} has SHA-256 {actual}, expected {SEGMENT1_SHA256}.")
+    return data
+
+
+def loaded_word_errors(
+    name: str, stream: bytes, base: int, rows: tuple[EditRow, ...]
+) -> list[str]:
+    """Compare the old words that a stub expects with the firmware file that the camera loads."""
     errors: list[str] = []
-    for address, old, _, _ in PLAYBACK_OVERLAY_WORDS:
-        offset = address - PLAYBACK_OVERLAY_BASE
-        actual = int.from_bytes(overlay[offset : offset + 4], "little")
-        if offset + 4 > len(overlay):
-            errors.append(f"playback overlay ends before word {address:#x}")
+    for address, old, _, _ in rows:
+        offset = address - base
+        actual = int.from_bytes(stream[offset : offset + 4], "little")
+        if not 0 <= offset <= len(stream) - 4:
+            place = "ends before" if offset >= 0 else "starts after"
+            errors.append(f"{name} {place} word {address:#x}")
         elif actual != old:
-            errors.append(
-                f"playback overlay word {address:#x} holds {actual:#010x}, expected {old:#010x}"
-            )
+            errors.append(f"{name} word {address:#x} holds {actual:#010x}, expected {old:#010x}")
     return errors
+
+
+def overlay_errors(
+    overlay: bytes, rows: tuple[EditRow, ...] = PLAYBACK_OVERLAY_WORDS
+) -> list[str]:
+    """Compare the old words that the playback stub expects with the stock overlay."""
+    return loaded_word_errors("playback overlay", overlay, PLAYBACK_OVERLAY_BASE, rows)
+
+
+def segment1_errors(parts: Iterable[SubsystemPlan]) -> list[str]:
+    """Reject image edits in Segment 1, which the camera loads from flash over the card image."""
+    return [
+        f"{span.describe()} lies in Segment 1, which is loaded from flash after the card image"
+        for part in parts
+        for span in part.spans
+        if span.overlaps(SEGMENT1)
+    ]
 
 
 def collision_errors(parts: Iterable[SubsystemPlan]) -> list[str]:
@@ -611,6 +660,7 @@ def compose_stage_plan(
     """Return one verified plan for the selected subsystems, or raise with every problem found.
 
     With playback, the old words of the overlay are checked too if its file has been unpacked.
+    The words that the menu writes to Segment 1 are always checked.
     """
     parts = select_subsystem_plans(selection, profile.lifecycle_plans)
     name = f"{profile.name}: " + " + ".join(part.subsystem.value for part in parts)
@@ -621,11 +671,16 @@ def compose_stage_plan(
     errors += window_errors(selection, stock_ram, profile)
     errors += collision_errors(parts)
     errors += section5_errors(parts)
+    errors += segment1_errors(parts)
     errors += static_mode_errors(parts, selection, profile)
     errors += switched_word_errors(parts, selection, profile)
     overlay = read_playback_overlay() if Subsystem.PLAYBACK in selection else None
     if overlay is not None:
-        errors += overlay_errors(overlay)
+        errors += overlay_errors(overlay, profile.overlay_words)
+    if Subsystem.MENU in selection and profile.segment1_words:
+        errors += loaded_word_errors(
+            "Segment 1", read_segment1(), SEGMENT1.start, profile.segment1_words
+        )
     for part in parts:
         if part.subsystem is Subsystem.CORE_RECORDING:
             errors += pool_mode_stub_errors(part.plan, include_mode_d6=False)
@@ -684,20 +739,47 @@ def describe_partitions(
 def describe_switched_words(
     selection: frozenset[Subsystem], profile: StageProfile = STAGE2
 ) -> list[dict[str, str]]:
-    """Return the mode words that the menu stub writes, with both of their live values."""
+    """Return the mode words that the menu stub writes, with all of their live values.
+
+    The open-gate value is that of 6.2K 3:2. A stage with 4K 3:2 gives the value of that size too.
+    """
     if Subsystem.MENU not in selection:
         return []
-    return [
-        {
+    words = {
+        address: {
             "address": f"{address:#010x}",
             "stock_value": f"{stock:#010x}",
             "open_gate_value": f"{open_gate:#010x}",
         }
         for address, stock, open_gate, _ in profile.switched_fields
-    ]
+    }
+    for address, _, open_gate, _ in profile.switched_fields_4k:
+        words[address]["open_gate_4k_value"] = f"{open_gate:#010x}"
+    return list(words.values())
 
 
-def describe_playback_overlay(selection: frozenset[Subsystem]) -> dict[str, Any] | None:
+def _live_words(rows: tuple[EditRow, ...]) -> list[dict[str, str]]:
+    """Return address and new value of words that a stub writes on the camera."""
+    return [{"address": f"{row[0]:#010x}", "value": f"{row[2]:#010x}"} for row in rows]
+
+
+def describe_segment1(
+    selection: frozenset[Subsystem], profile: StageProfile
+) -> dict[str, dict[str, Any]]:
+    """Return the manifest entry of the Segment 1 words, or nothing for a stage without them."""
+    if Subsystem.MENU not in selection or not profile.segment1_words:
+        return {}
+    entry = {
+        "stream": SEGMENT1_FILE.name,
+        "checked_sha256": SEGMENT1_SHA256,
+        "expected_live_words": _live_words(profile.segment1_words),
+    }
+    return {"segment1_reload": entry}
+
+
+def describe_playback_overlay(
+    selection: frozenset[Subsystem], profile: StageProfile = STAGE2
+) -> dict[str, Any] | None:
     """Return the overlay words that the playback stub writes on the camera, or None without it.
 
     They are not part of the card image. The digest is None if the overlay file was missing and
@@ -709,10 +791,7 @@ def describe_playback_overlay(selection: frozenset[Subsystem]) -> dict[str, Any]
     return {
         "stream": PLAYBACK_OVERLAY_FILE.name,
         "checked_sha256": None if overlay is None else hashlib.sha256(overlay).hexdigest(),
-        "expected_live_words": [
-            {"address": f"{address:#010x}", "value": f"{new:#010x}"}
-            for address, _, new, _ in PLAYBACK_OVERLAY_WORDS
-        ],
+        "expected_live_words": _live_words(profile.overlay_words),
     }
 
 
@@ -735,7 +814,8 @@ def build_stage_card(
             "subsystems": [part.subsystem.value for part in parts],
             "resident_partitions": describe_partitions(selection, profile),
             "menu_switched_words": describe_switched_words(selection, profile),
-            "playback_overlay": describe_playback_overlay(selection),
+            "playback_overlay": describe_playback_overlay(selection, profile),
+            **describe_segment1(selection, profile),
         },
         probes=probe_words(parts, profile),
         needs_dram_proof=Subsystem.CORE_RECORDING in selection,
