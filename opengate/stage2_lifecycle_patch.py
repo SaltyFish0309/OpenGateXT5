@@ -95,10 +95,24 @@ class Subsystem(Enum):
     PLAYBACK = "playback"
 
 
+class AddOn(Enum):
+    """Optional features that join a stage after its subsystems and are never part of Stage 2."""
+
+    GYRO_LOGGER = "gyro_logger"
+
+
+Feature = Subsystem | AddOn
+FEATURE_ORDER: tuple[Feature, ...] = (*Subsystem, *AddOn)
+
+
 class PartitionState(Enum):
-    """Whether a selection of subsystems may write to a partition, and if not, why."""
+    """Whether a selection of features may write to a partition, and if not, why.
+
+    Run-time RAM belongs to code that fills it on the camera, so the image must leave it zero.
+    """
 
     ACTIVE = "active"
+    RUNTIME_RAM = "runtime_ram"
     RETIRED = "retired"
     DISABLED = "disabled"
     UNASSIGNED = "unassigned"
@@ -106,18 +120,21 @@ class PartitionState(Enum):
 
 @dataclass(frozen=True)
 class ResidentPartition(Span):
-    """Named part of the resident RAM window that belongs to at most one subsystem."""
+    """Named part of the resident RAM window that belongs to at most one feature."""
 
-    owner: Subsystem | None
-    retired_by: Subsystem | None = None
+    owner: Feature | None
+    retired_by: Feature | None = None
+    runtime_ram: bool = False
 
-    def state(self, selection: frozenset[Subsystem]) -> PartitionState:
-        """Return the state of this partition for the selected subsystems."""
+    def state(self, selection: frozenset[Feature]) -> PartitionState:
+        """Return the state of this partition for the selected features."""
         if self.owner is None:
             return PartitionState.UNASSIGNED
         if self.retired_by in selection:
             return PartitionState.RETIRED
-        return PartitionState.ACTIVE if self.owner in selection else PartitionState.DISABLED
+        if self.owner not in selection:
+            return PartitionState.DISABLED
+        return PartitionState.RUNTIME_RAM if self.runtime_ram else PartitionState.ACTIVE
 
 
 RESIDENT_PARTITIONS = (
@@ -132,6 +149,25 @@ RESIDENT_PARTITIONS = (
     ResidentPartition("playback_stubs", 0x00C93000, 0x00C94000, Subsystem.PLAYBACK),
     ResidentPartition("unassigned", 0x00C94000, 0x00CD0000, None),
 )
+GYRO_STAGE1_PARTITIONS = (
+    ResidentPartition("gyro_stage1_logger", 0x00C99600, 0x00CA0000, AddOn.GYRO_LOGGER),
+    ResidentPartition(
+        "gyro_stage1_buffers", 0x00CA0000, 0x00CD0000, AddOn.GYRO_LOGGER, runtime_ram=True
+    ),
+)
+
+
+def reserve_partitions(
+    table: tuple[ResidentPartition, ...], reserved: tuple[ResidentPartition, ...]
+) -> tuple[ResidentPartition, ...]:
+    """Return a partition table whose upper end is given to the reserved partitions.
+
+    A partition that reaches into them is cut short. If one of its blobs lies there, the
+    composition refuses that blob, so space in use cannot be reserved by mistake.
+    """
+    start = reserved[0].start
+    kept = (replace(item, end=min(item.end, start)) for item in table if item.start < start)
+    return (*kept, *reserved)
 
 
 def zero_fill_blob(address: int, data: bytes, description: str) -> BlobEdit:
@@ -374,8 +410,9 @@ LIFECYCLE_PLANS: Mapping[Subsystem, RamPatchPlan] = MappingProxyType(
         Subsystem.PLAYBACK: build_playback_plan(),
     }
 )
+FeaturePlans = Mapping[Subsystem, RamPatchPlan] | Mapping[Feature, RamPatchPlan]
 CORE_ONLY = frozenset({Subsystem.CORE_RECORDING})
-NEEDS_CORE = frozenset({Subsystem.MENU, Subsystem.LIVEVIEW})
+NEEDS_CORE = frozenset({Subsystem.MENU, Subsystem.LIVEVIEW, AddOn.GYRO_LOGGER})
 MENU_SWITCHED_FIELDS = tuple(
     row for row in (*MODE_FIELDS, *SENSOR_KIND_FIELDS) if row[0] not in MODE_D6_ADDRESSES
 )
@@ -396,7 +433,7 @@ class StageProfile:
 
     name: str
     manifest_name: str
-    lifecycle_plans: Mapping[Subsystem, RamPatchPlan]
+    lifecycle_plans: FeaturePlans
     partitions: tuple[ResidentPartition, ...]
     switched_fields: tuple[EditRow, ...]
     switched_fields_4k: tuple[EditRow, ...] = ()
@@ -416,9 +453,9 @@ STAGE2 = StageProfile(
 
 @dataclass(frozen=True)
 class SubsystemPlan:
-    """The edits that one subsystem contributes to a composition."""
+    """The edits that one subsystem or add-on contributes to a composition."""
 
-    subsystem: Subsystem
+    subsystem: Feature
     plan: RamPatchPlan
 
     @property
@@ -457,25 +494,26 @@ def build_core_recording_plan(menu_selected: bool = False) -> RamPatchPlan:
 
 
 def select_subsystem_plans(
-    selection: frozenset[Subsystem],
-    lifecycle_plans: Mapping[Subsystem, RamPatchPlan] = LIFECYCLE_PLANS,
+    selection: frozenset[Feature],
+    lifecycle_plans: FeaturePlans = LIFECYCLE_PLANS,
 ) -> tuple[SubsystemPlan, ...]:
-    """Return the plan of each selected subsystem in a fixed order.
+    """Return the plan of each selected subsystem and add-on in a fixed order.
 
-    An empty selection, a subsystem without the recording core that it needs and a subsystem
+    An empty selection, a feature without the recording core that it needs and a feature
     without an integrated edit table raise ValueError.
     """
     if not selection:
         raise ValueError("Select at least one subsystem.")
     if Subsystem.CORE_RECORDING not in selection and selection & NEEDS_CORE:
-        names = ", ".join(item.value for item in Subsystem if item in selection & NEEDS_CORE)
+        names = ", ".join(item.value for item in FEATURE_ORDER if item in selection & NEEDS_CORE)
         raise ValueError(f"{Subsystem.CORE_RECORDING.value} is required by {names}.")
     core = build_core_recording_plan(Subsystem.MENU in selection)
     available = {**lifecycle_plans, Subsystem.CORE_RECORDING: core}
-    missing = [item.value for item in Subsystem if item in selection and item not in available]
+    chosen = tuple(item for item in FEATURE_ORDER if item in selection)
+    missing = [item.value for item in chosen if item not in available]
     if missing:
         raise ValueError(f"No verified edit table is integrated for {', '.join(missing)}.")
-    return tuple(SubsystemPlan(item, available[item]) for item in Subsystem if item in selection)
+    return tuple(SubsystemPlan(item, available[item]) for item in chosen)
 
 
 def precondition_errors(part: SubsystemPlan, stock_ram: bytes) -> list[str]:
@@ -493,7 +531,7 @@ def precondition_errors(part: SubsystemPlan, stock_ram: bytes) -> list[str]:
 
 
 def partition_errors(
-    part: SubsystemPlan, selection: frozenset[Subsystem], profile: StageProfile = STAGE2
+    part: SubsystemPlan, selection: frozenset[Feature], profile: StageProfile = STAGE2
 ) -> list[str]:
     """Require each blob, and each word in resident RAM, inside one active own partition."""
     homes = [
@@ -518,21 +556,22 @@ def partition_errors(
 
 
 def window_errors(
-    selection: frozenset[Subsystem], stock_ram: bytes, profile: StageProfile = STAGE2
+    selection: frozenset[Feature], stock_ram: bytes, profile: StageProfile = STAGE2
 ) -> list[str]:
-    """Require only zero bytes in every resident partition that the selection activates."""
+    """Require only zero bytes in every resident partition that the selection uses."""
+    used_states = (PartitionState.ACTIVE, PartitionState.RUNTIME_RAM)
     errors: list[str] = []
     for partition in profile.partitions:
         window = stock_ram[partition.start : partition.end]
         used = len(window) - window.count(0)
-        if used and partition.state(selection) is PartitionState.ACTIVE:
+        if used and partition.state(selection) in used_states:
             errors.append(f"partition {partition.label} holds {used} non-zero firmware bytes")
     return errors
 
 
 def static_mode_errors(
     parts: Iterable[SubsystemPlan],
-    selection: frozenset[Subsystem],
+    selection: frozenset[Feature],
     profile: StageProfile = STAGE2,
 ) -> list[str]:
     """Reject edits of mode 0xD6 and, with the menu, edits of the words its stub switches."""
@@ -549,7 +588,7 @@ def static_mode_errors(
 
 def switched_word_errors(
     parts: Iterable[SubsystemPlan],
-    selection: frozenset[Subsystem],
+    selection: frozenset[Feature],
     profile: StageProfile = STAGE2,
 ) -> list[str]:
     """Require write access to every word that the menu stub switches while the camera runs.
@@ -655,7 +694,7 @@ def section5_errors(parts: tuple[SubsystemPlan, ...]) -> list[str]:
 
 
 def compose_stage_plan(
-    profile: StageProfile, selection: frozenset[Subsystem], stock_ram: bytes
+    profile: StageProfile, selection: frozenset[Feature], stock_ram: bytes
 ) -> RamPatchPlan:
     """Return one verified plan for the selected subsystems, or raise with every problem found.
 
@@ -722,7 +761,7 @@ def probe_words(
 
 
 def describe_partitions(
-    selection: frozenset[Subsystem], profile: StageProfile = STAGE2
+    selection: frozenset[Feature], profile: StageProfile = STAGE2
 ) -> list[dict[str, Any]]:
     """Return the resident partition table with the state that a selection gives each entry."""
     return [
@@ -737,7 +776,7 @@ def describe_partitions(
 
 
 def describe_switched_words(
-    selection: frozenset[Subsystem], profile: StageProfile = STAGE2
+    selection: frozenset[Feature], profile: StageProfile = STAGE2
 ) -> list[dict[str, str]]:
     """Return the mode words that the menu stub writes, with all of their live values.
 
@@ -764,7 +803,7 @@ def _live_words(rows: tuple[EditRow, ...]) -> list[dict[str, str]]:
 
 
 def describe_segment1(
-    selection: frozenset[Subsystem], profile: StageProfile
+    selection: frozenset[Feature], profile: StageProfile
 ) -> dict[str, dict[str, Any]]:
     """Return the manifest entry of the Segment 1 words, or nothing for a stage without them."""
     if Subsystem.MENU not in selection or not profile.segment1_words:
@@ -778,7 +817,7 @@ def describe_segment1(
 
 
 def describe_playback_overlay(
-    selection: frozenset[Subsystem], profile: StageProfile = STAGE2
+    selection: frozenset[Feature], profile: StageProfile = STAGE2
 ) -> dict[str, Any] | None:
     """Return the overlay words that the playback stub writes on the camera, or None without it.
 
@@ -799,7 +838,7 @@ def build_stage_card(
     profile: StageProfile,
     inputs: CardBuildInputs,
     out_dir: Path,
-    selection: frozenset[Subsystem],
+    selection: frozenset[Feature],
 ) -> CardBuildResult:
     """Compose the selected subsystems and package them with the Phase 3 card emitter.
 
