@@ -1,16 +1,25 @@
-"""Gyro Stage 1: a 400 Hz gyro log for Gyroflow next to each clip, on top of Stage 3.3.
+"""Gyro Stage 1 v2: a 400 Hz gyro log for Gyroflow next to each clip, on top of Stage 3.3.
 
 Each recorded DSCFxxxx.MOV gets a DSCFxxxx.GCSV with raw gyro values. Only the first 28.16 s of a
-clip are logged. The edits come from section 10 of analysis/s4_s1_gyro_logger_spec.md: two calls
-of the movie recorder lead to one blob, which holds three routines.
+clip are logged. Two calls of the movie recorder lead to one blob, which holds three routines.
+Section 10 of analysis/s4_s1_gyro_logger_spec.md describes version 1 of them.
 
-The clip-start routine clears the counters, creates a timer once and calls the stock function.
+The clip-start routine clears the counters, creates a timer and calls the stock function. If that
+fails, it deletes the timer again.
 The timer routine stores one sample every 2.5 ms while a clip is recorded.
-The clip-end routine calls the stock function first and writes the file only if that succeeded.
-It writes no file if the buffer is full and no stop was requested: the recorder then only splits
-the clip at 4 GB, and writing the log could disturb the recording that goes on. The two words of
-this rule at 0x00C9988C differ from the report. They test the stop flag that stock code sets at
-0x02DAE738, because the stop frame that the report tests never has the value it expects.
+The clip-end routine deletes the timer, calls the stock function and writes the file only if that
+succeeded. It writes no file if the buffer is full and no stop was requested: the recorder then
+only splits the clip at 4 GB, and writing the log could disturb the recording that goes on.
+
+The blob differs from the report in three ways:
+The two words of the split rule at 0x00C9988C test the stop flag that stock code sets at
+0x02DAE738, because the stop frame that the report tests never has the value it expects (Read).
+The timer ends with every clip instead of running until power-off. Two words lead to the stop code
+at 0x00C99CC0 (Emulated). This is a clean-up and not a proven cure for the freeze after USB
+plug-in that was seen once on the camera.
+The header has the orientation code yxZ (Hardware-measured) and readout times for the 5,152 sensor
+lines of the picture instead of all 5,308. The time of row 0x5E is Read and lies within 1% of the
+Hardware-measured 31.0 to 31.2 ms; those of rows 0x5C and 0x63 are Inferred.
 
 Both hooks return the result of the stock function, so an error of the log never becomes an error
 of the clip. Nothing is written to internal flash.
@@ -18,9 +27,9 @@ of the clip. Nothing is written to internal flash.
 The blob must end at or below 0x00CA0000. Above that lie the buffers, which the card loader fills
 with zeros because the image holds only zeros there.
 
-All words of Stage 3.3 stay as they are, and its presets do not include the logger. The logger was
-tested in emulation only. A passing composition describes the bytes of the image only, not how the
-camera behaves.
+All words of Stage 3.3 stay as they are, and its presets do not include the logger. Version 1
+recorded two clips on the camera, and version 2 has not run there yet. A passing composition
+describes the bytes of the image only, not how the camera behaves.
 
 The build command packages the card:
 python -m opengate.gyro_stage1_patch build --out-dir DIR
@@ -64,12 +73,12 @@ GYRO_HOOKS = (
     (0x02DB48F8, 0x940011CC, 0x977B93C1, "clip end enters the gyro logger"),
 )
 GYRO_LOGGER_BASE = 0x00C99600
-GYRO_LOGGER_SHA256 = "c263e9347822553692c71bf0adcdd830a846dd141518e92bc1bafc8403cc37f2"
+GYRO_LOGGER_SHA256 = "ff5bf2cec288ae2a0cf56121425c0762c0c26aaf360b27002dced3fec1fcf4a6"
 GYRO_LOGGER_CODE = bytes.fromhex(
     "fd7bbea9fd030091f30b00f9f30300aa4919a0d23f0500b9bf3b03d5e1288b52412aa672210100b93f0900b9"
     "e245bfd202008af2416c41b9211100b921404051210d00b93ffd05293ffd0629215940b921040011215900b9"
     "59000094201540b9600100354000805221008052620200102361009115da1f944919a0d2201d00b960000035"
-    "21008052211500b9bf3b03d521008052210500b9e00313aac87b8494600000344919a0d23f0500b9f30b40f9"
+    "21008052211500b9bf3b03d521008052210500b9e00313aac87b849460000034910100143f0500b9f30b40f9"
     "fd7bc2a8c0035fd64919a0d22a0540b9ea060034bf3903d52b0940b90c8085527f010c6ba2060054ed45bfd2"
     "0d008af26e008052a16d41b9a2d143b9a3d543b9a4d943b9a5317679a6357679a7397679a8d143b9afd543b9"
     "b0d943b9b16d41b95f00086b60004f7a8000507a2000517a00010054282d40b908050011282d00b9ce050071"
@@ -78,7 +87,7 @@ GYRO_LOGGER_CODE = bytes.fromhex(
     "bf3a03d52b0900b97f01027129010054c0035fd6880680520200001408078052216968b821040011216928b8"
     "c0035fd60397a0d2035f95f2610040b9020080123f800471a2000054a36da0d203bc99f2634c218b620040b9"
     "210904296344bfd2035993f261004039212900b9c0035fd6fd7bbea9fd030091f35301a9f30300aa4919a0d2"
-    "3f0500b9bf3b03d5047e8494f403002a60000035e00313aa05000094e003142af35341a9fd7bc2a8c0035fd6"
+    "3f0500b9bf3b03d52a010094f403002a60000035e00313aa05000094e003142af35341a9fd7bc2a8c0035fd6"
     "fd7bbba9fd030091f35301a9f55b02a9f76303a9f92300f95319a0d27f4e00b9e145bfd201008af2216c41b9"
     "615200b9760a40b939008052b60e003401808552df02016bc30000545900805201687ef921284ab93f000071"
     "a00d0054016c7ef921484091225045b9218015915f0400714100005421c000917900805260820191030080d2"
@@ -101,18 +110,23 @@ GYRO_LOGGER_CODE = bytes.fromhex(
     "2608c41ac884041be103062ad6ffff97c405805204140038440180520609c41ac8a0041bc6c0001108c10011"
     "0614003808140038e0005fd6"
 )
+GYRO_LOGGER_STOP_CODE = bytes.fromhex(
+    "fd7bbea9fd030091f30b00f9f30300aa10000094e00313aad47c8494f30b40f9fd7bc2a8c0035fd6fd7bbea9"
+    "fd030091e01300b94919a0d23f0500b9bf3b03d504000094e01340b9fd7bc2a868feff174919a0d2211540b9"
+    "a10000343f1500b9201940b93f1900b9f1d81f14c0035fd6"
+)
 OTHER_ROWS = 0
 READOUT_US_BY_TIMING_ROW = (
-    (0x5E, 31850),
-    (0x5C, 37600),
-    (0x63, 37600),
+    (0x5E, 30912),
+    (0x5C, 36493),
+    (0x63, 36493),
     (OTHER_ROWS, 29500),
 )
 GCSV_HEADER_PARTS = (
     "GYROFLOW IMU LOG\n"
     "version,1.3\n"
     "id,fujifilm_x-t5_opengate\n"
-    "orientation,XYZ\n"
+    "orientation,yxZ\n"
     "fwversion,4.32\n"
     "vendor,fujifilm\n"
     "videofilename,",
@@ -126,16 +140,16 @@ GCSV_HEADER_PARTS = (
 
 
 def gyro_logger_bytes() -> bytes:
-    """Return code, readout table and header text of the logger, padded with zeros and a NOP.
+    """Return the logger: code, readout table, header text, padding with a NOP, and stop code.
 
     The code writes the clip name, the readout time and the stabilization mode between the four
     parts of the header. The last readout row is used for timing rows that the camera's own table
-    does not describe.
+    does not describe. The stop code begins at 0x00C99CC0, where version 1 ended.
     """
     readout = b"".join(struct.pack("<2I", *row) for row in READOUT_US_BY_TIMING_ROW)
     header = b"".join(part.encode("ascii") + b"\x00" for part in GCSV_HEADER_PARTS)
     data = GYRO_LOGGER_CODE + readout + header
-    return data + bytes(-len(data) % 4) + struct.pack("<I", NOP)
+    return data + bytes(-len(data) % 4) + struct.pack("<I", NOP) + GYRO_LOGGER_STOP_CODE
 
 
 def gyro_logger_blob() -> BlobEdit:
