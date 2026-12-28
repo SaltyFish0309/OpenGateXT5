@@ -146,7 +146,7 @@ SD Boot v1 runs from the X-Processor 5 cold-reset ROM sequence, which only trigg
 2. **Unplug any USB-C or HDMI cables** from the camera body.
 3. Open the battery door and **remove the NP-W235 battery** (wait ~2 seconds).
 4. Insert your **Slot 1 FAT32 Boot Card** (containing `marble_init.bin` + `ffboot.bin`) and your **Slot 2 exFAT V60+ Recording Card**.
-5. **Re-insert the battery**, close the battery door, and switch the power lever **ON**.
+5. **Re-insert the battery** and close the battery door. **Press in and hold both the front and rear command dials** while you switch the power lever **ON**, then release them.
 6. The rear **indicator LED lights solid green** while the loader streams the 96.7 MB patched RAM image from Slot 1 into DRAM (**~5–15 seconds** while the screen remains dark), then extinguishes as the normal Fujifilm UI appears.
 
 *(Note: A normal power-off / power-on without pulling the battery boots stock internal flash firmware. Always pull and re-insert the battery when you want to boot from the Slot 1 SD card.)*
