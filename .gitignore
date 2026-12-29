@@ -21,6 +21,9 @@ firmware/
 *.jpeg
 *.PNG
 *.png
+*.GCSV
+*.gcsv
+*.gyroflow
 
 # Agent / editor internals
 .claude/

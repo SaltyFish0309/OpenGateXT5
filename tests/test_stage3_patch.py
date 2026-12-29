@@ -574,7 +574,8 @@ class PresetTests(unittest.TestCase):
 
     def test_profiles(self) -> None:
         """Each preset has a profile with its own name and manifest."""
-        self.assertEqual([stage.preset for stage in ALL_STAGES], list(Stage3Preset))
+        without_logger = [item for item in Stage3Preset if item is not Stage3Preset.STAGE_3_4]
+        self.assertEqual([stage.preset for stage in ALL_STAGES], without_logger)
         for stage in ALL_STAGES:
             names = (stage.profile.name, stage.profile.manifest_name)
             self.assertEqual(names, (stage.name, stage.manifest_name))
@@ -1138,7 +1139,7 @@ class CardTests(unittest.TestCase):
     def test_unknown_preset(self) -> None:
         """A preset that does not exist is refused before anything is written."""
         with self.assertRaises(SystemExit) as caught:
-            self.run_command("--preset", "3.4")
+            self.run_command("--preset", "3.5")
         self.assertEqual(caught.exception.code, 2)
         self.assertFalse(self.out_dir.exists())
 

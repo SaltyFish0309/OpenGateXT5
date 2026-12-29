@@ -453,7 +453,7 @@ class SelectionTests(unittest.TestCase):
         self.assertNotIn(GYRO, stage3.ALL_SUBSYSTEMS)
         self.assertNotIn(GYRO, stage2.LIFECYCLE_PLANS)
         self.assertNotIn(GYRO, stage3.STAGE3_PLANS)
-        self.assertEqual([item.value for item in stage3.Stage3Preset], ["3.1", "3.2", "3.3"])
+        self.assertEqual([item.value for item in stage3.Stage3Preset], ["3.1", "3.2", "3.3", "3.4"])
 
     def test_missing_table(self) -> None:
         """A stage without the table of the logger refuses to select it."""

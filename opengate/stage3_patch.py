@@ -6,8 +6,10 @@ the tables are those of Stage 2. A preset selects the frame rates and sizes:
 Stage 3.1, the default, has 6.2K 3:2 at 23.98p, 24p and 25p in 12 bit.
 Stage 3.2 adds 29.97p in 10 bit.
 Stage 3.3 adds 4K 3:2, 3840x2560 from the full sensor, at the same rates.
+Stage 3.4 adds the gyro logger of opengate/gyro_stage2_patch.py to Stage 3.3.
 
-All three were tested on the camera, see analysis/STAGE3_HARDWARE_REPORT.md.
+The first three were tested on the camera, see analysis/STAGE3_HARDWARE_REPORT.md. Stage 3.4 has
+not run there yet.
 
 All share Stage 3A, from section 7 of analysis/s3_codecs_bitrates.md, which allows H.265 4:2:0
 10-bit Long GOP and 50 Mbps. It needs no new code. H.264, All-Intra and ProRes stay blocked for
@@ -37,7 +39,7 @@ from stock outlines, and this preset therefore needs the unpacked firmware.
 A passing composition describes the bytes of the image only, not how the camera behaves.
 
 The build command packages the card:
-python -m opengate.stage3_patch build --out-dir DIR [--preset {3.1,3.2,3.3}]
+python -m opengate.stage3_patch build --out-dir DIR [--preset {3.1,3.2,3.3,3.4}]
 """
 
 from __future__ import annotations
@@ -52,6 +54,7 @@ from pathlib import Path
 from types import MappingProxyType
 
 from opengate.gvff_icons import compose_menu_icon, compose_quick_menu_icon
+from opengate.gyro_stage2_patch import with_gyro_stage2
 from opengate.phase2_patch import BlobEdit, CardBuildInputs, CardBuildResult, RamPatchPlan
 from opengate.phase3_patch import add_card_arguments, card_inputs, run_card_build
 from opengate.stage2_lifecycle_patch import (
@@ -62,7 +65,9 @@ from opengate.stage2_lifecycle_patch import (
     QUICK_MENU_LABELS,
     RESIDENT_PARTITIONS,
     SAVED_SIZE_OFFSETS,
+    AddOn,
     EditRow,
+    Feature,
     ResidentPartition,
     StageProfile,
     Subsystem,
@@ -78,11 +83,12 @@ from opengate.stage2_lifecycle_patch import (
 
 
 class Stage3Preset(Enum):
-    """The selectable sets of 3:2 sizes and frame rates."""
+    """The selectable sets of 3:2 sizes and frame rates, and the last one with the gyro logger."""
 
     STAGE_3_1 = "3.1"
     STAGE_3_2 = "3.2"
     STAGE_3_3 = "3.3"
+    STAGE_3_4 = "3.4"
 
 
 MANIFEST_NAME = "stage3_1_build_manifest.json"
@@ -636,12 +642,14 @@ def stage3_profile(preset: Stage3Preset) -> StageProfile:
     """Return the profile of a preset.
 
     That of Stage 3.3 is made on demand. It raises ValueError when stock Segment 1, the source of
-    its icons, is missing or not that of firmware 4.32.
+    its icons, is missing or not that of firmware 4.32. Stage 3.4 is made from it.
     """
     if preset is Stage3Preset.STAGE_3_1:
         return STAGE3
     if preset is Stage3Preset.STAGE_3_2:
         return STAGE3_2
+    if preset is Stage3Preset.STAGE_3_4:
+        return with_gyro_stage2(stage3_profile(Stage3Preset.STAGE_3_3))
     plans = {
         Subsystem.MENU: build_stage3_3_menu_plan(read_segment1()),
         Subsystem.LIVEVIEW: build_stage3_3_liveview_plan(),
@@ -659,18 +667,25 @@ def stage3_profile(preset: Stage3Preset) -> StageProfile:
     )
 
 
+def preset_features(preset: Stage3Preset) -> frozenset[Feature]:
+    """Return the four subsystems, and for Stage 3.4 the gyro logger as well."""
+    if preset is Stage3Preset.STAGE_3_4:
+        return ALL_SUBSYSTEMS | {AddOn.GYRO_LOGGER}
+    return ALL_SUBSYSTEMS
+
+
 def compose_stage3_plan(
     stock_ram: bytes, preset: Stage3Preset = Stage3Preset.STAGE_3_1
 ) -> RamPatchPlan:
-    """Return the verified plan of all four subsystems, or raise with every problem found."""
-    return compose_stage_plan(stage3_profile(preset), ALL_SUBSYSTEMS, stock_ram)
+    """Return the verified plan of a preset, or raise with every problem found."""
+    return compose_stage_plan(stage3_profile(preset), preset_features(preset), stock_ram)
 
 
 def build_stage3_card(
     inputs: CardBuildInputs, out_dir: Path, preset: Stage3Preset = Stage3Preset.STAGE_3_1
 ) -> CardBuildResult:
     """Build the card of one preset, or raise without leaving an unverified one."""
-    return build_stage_card(stage3_profile(preset), inputs, out_dir, ALL_SUBSYSTEMS)
+    return build_stage_card(stage3_profile(preset), inputs, out_dir, preset_features(preset))
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -686,7 +701,8 @@ def _build_parser() -> argparse.ArgumentParser:
         "--preset",
         choices=[item.value for item in Stage3Preset],
         default=Stage3Preset.STAGE_3_1.value,
-        help="3.1: 6.2K 3:2 up to 25p (default); 3.2 adds 29.97p in 10 bit; 3.3 adds 4K 3:2",
+        help="3.1: 6.2K 3:2 up to 25p (default); 3.2 adds 29.97p in 10 bit; 3.3 adds 4K 3:2; "
+        "3.4 adds the gyro logger",
     )
     return parser
 

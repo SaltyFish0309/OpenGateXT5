@@ -40,8 +40,8 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Any
 
-from opengate.firmware_image import DEFAULT_UNPACKED_DIR
-from opengate.memory_verifier import RESIDENT_LOADER, Span
+from opengate.firmware_image import DEFAULT_UNPACKED_DIR, FirmwareImage
+from opengate.memory_verifier import RESIDENT_LOADER, MemoryVerifier, MovieLease, Span
 from opengate.phase2_patch import (
     LIVE_PROBE_WORDS,
     OPTION_B_BASE,
@@ -153,6 +153,12 @@ GYRO_STAGE1_PARTITIONS = (
     ResidentPartition("gyro_stage1_logger", 0x00C99600, 0x00CA0000, AddOn.GYRO_LOGGER),
     ResidentPartition(
         "gyro_stage1_buffers", 0x00CA0000, 0x00CD0000, AddOn.GYRO_LOGGER, runtime_ram=True
+    ),
+)
+GYRO_STAGE2_PARTITIONS = (
+    ResidentPartition("gyro_stage2_logger", 0x00C99600, 0x00CA0000, AddOn.GYRO_LOGGER),
+    ResidentPartition(
+        "gyro_stage2_buffers", 0x00CA0000, 0x00CD0000, AddOn.GYRO_LOGGER, runtime_ram=True
     ),
 )
 
@@ -429,6 +435,8 @@ class StageProfile:
 
     The overlay and Segment 1 words are written by stubs too, because the camera loads both parts
     after the card image has started. They are checked against the stock files, not patched.
+
+    A run-time lease is RAM above the image that resident code borrows while a clip is recorded.
     """
 
     name: str
@@ -439,6 +447,7 @@ class StageProfile:
     switched_fields_4k: tuple[EditRow, ...] = ()
     overlay_words: tuple[EditRow, ...] = PLAYBACK_OVERLAY_WORDS
     segment1_words: tuple[EditRow, ...] = ()
+    runtime_leases: tuple[MovieLease, ...] = ()
 
     @property
     def switched_addresses(self) -> frozenset[int]:
@@ -693,6 +702,31 @@ def section5_errors(parts: tuple[SubsystemPlan, ...]) -> list[str]:
     ]
 
 
+@functools.cache
+def verify_runtime_lease(lease: MovieLease) -> tuple[int, tuple[str, ...]]:
+    """Compare a lease with the movie memory of the unpacked firmware, once per process."""
+    return MemoryVerifier(FirmwareImage()).verify_movie_lease(lease)
+
+
+def lease_errors(parts: Iterable[SubsystemPlan], leases: tuple[MovieLease, ...]) -> list[str]:
+    """Reject leases that share memory, that hold a word or blob, or that movie mode uses."""
+    errors = [
+        f"lease {first.describe()} overlaps lease {second.describe()}"
+        for first, second in itertools.combinations(leases, 2)
+        if first.overlaps(second)
+    ]
+    errors += [
+        f"{span.describe()} lies in the run-time lease {lease.describe()}"
+        for part in parts
+        for span in part.spans
+        for lease in leases
+        if span.overlaps(lease)
+    ]
+    for lease in leases:
+        errors += verify_runtime_lease(lease)[1]
+    return errors
+
+
 def compose_stage_plan(
     profile: StageProfile, selection: frozenset[Feature], stock_ram: bytes
 ) -> RamPatchPlan:
@@ -713,6 +747,7 @@ def compose_stage_plan(
     errors += segment1_errors(parts)
     errors += static_mode_errors(parts, selection, profile)
     errors += switched_word_errors(parts, selection, profile)
+    errors += lease_errors(parts, profile.runtime_leases)
     overlay = read_playback_overlay() if Subsystem.PLAYBACK in selection else None
     if overlay is not None:
         errors += overlay_errors(overlay, profile.overlay_words)
@@ -816,6 +851,24 @@ def describe_segment1(
     return {"segment1_reload": entry}
 
 
+def describe_runtime_leases(profile: StageProfile) -> dict[str, list[dict[str, Any]]]:
+    """Return the manifest entry of the leases, or nothing for a stage without them."""
+    if not profile.runtime_leases:
+        return {}
+    entries = [
+        {
+            "name": lease.label,
+            "start": f"{lease.start:#010x}",
+            "end": f"{lease.end:#010x}",
+            "size": lease.size,
+            "comparisons": verify_runtime_lease(lease)[0],
+            "violations": list(verify_runtime_lease(lease)[1]),
+        }
+        for lease in profile.runtime_leases
+    ]
+    return {"runtime_leases": entries}
+
+
 def describe_playback_overlay(
     selection: frozenset[Feature], profile: StageProfile = STAGE2
 ) -> dict[str, Any] | None:
@@ -855,6 +908,7 @@ def build_stage_card(
             "menu_switched_words": describe_switched_words(selection, profile),
             "playback_overlay": describe_playback_overlay(selection, profile),
             **describe_segment1(selection, profile),
+            **describe_runtime_leases(profile),
         },
         probes=probe_words(parts, profile),
         needs_dram_proof=Subsystem.CORE_RECORDING in selection,
