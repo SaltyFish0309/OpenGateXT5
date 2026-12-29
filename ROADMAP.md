@@ -1,6 +1,6 @@
 # OpenGateXT5 Roadmap & Hardware Feasibility Matrix
 
-This document tracks the hardware-verified milestones on `main` (Stages 1 to 3, current release `v0.3.0`) and the specifications that are **proven physically or architecturally infeasible** on the Fujifilm X-T5 (X-Processor 5, official firmware `Ver. 4.32`).
+This document tracks the hardware-verified milestones on `main` (Stages 1 to 3.4, current release `v0.4.0`) and the specifications that are **proven physically or architecturally infeasible** on the Fujifilm X-T5 (X-Processor 5, official firmware `Ver. 4.32`).
 
 ---
 
@@ -65,6 +65,19 @@ Full hardware report: [`analysis/STAGE3_HARDWARE_REPORT.md`](analysis/STAGE3_HAR
 - **Full UI lifecycle**: Dedicated 9th Movie Mode menu entry (unused size ID `10`, class `9` + aspect `3:2`), custom `4K 3:2` vector icons (GVFF, `66 x 32` main menu / `80 x 48` Q menu, composed at build time from the user's own firmware file), the label `3840 x 2560`, 3:2 live view, full-screen in-camera playback, and stock boot from `4K 3:2` into `4K HQ 16:9`.
 - **Touch-AF fix for both 3:2 sizes**: AF scan modes no longer apply the 16:9 crop, which had zoomed the live view in by `1.235x` until focus locked.
 
+### Stage 3.4 — 400 Hz Gyroflow `.GCSV` Sidecar Logger for Rolling-Shutter Correction (**Hardware Verified — Done**, `v0.4.0`)
+
+Full hardware report: [`analysis/STAGE3_4_HARDWARE_REPORT.md`](analysis/STAGE3_4_HARDWARE_REPORT.md).
+
+- **Automatic `400.0 Hz` raw gyroscope `.GCSV` sidecars (`DSCFxxxx.GCSV`)**:
+  - Polls the X-T5 Cortex-M4's `4 kHz` raw IMU registers (`0xFA2F53D0/D4/D8`, `gscale = 0.0000763582` rad/s/LSB, `±143°/s` range) and `16,000 Hz` hardware tick clock (`0xFA2F516C`, `tscale = 0.0000625`) via a `2.5 ms` per-clip timer, writing standard **Gyroflow IMU Log v1.3** `.GCSV` sidecars directly next to `DSCFxxxx.MOV` for `Gyroflow` v1.7+ automatic pickup.
+  - Empirically calibrated **`orientation,yxZ`** and active-picture **`frame_readout_time`**: **`30.91 ms`** (`30,912 us`, 10-bit `29.97p` Row `0x5E`) and **`36.49 ms`** (`36,493 us`, 12-bit `23.98p / 24p / 25p` Rows `0x63` / `0x5C`), removing **`97%–99%`** of rotational rolling-shutter lean in `Gyroflow.exe` v1.7.1 with `~5.8%–6.2%` crop (`1.06x` zoom) in `No smoothing` de-jello mode.
+- **131-minute zero-mid-clip-I/O `MovieLease` & `128 KiB` chunked writer**:
+  - Borrows `48 MiB` of DRAM Channel 2 (`0xB8000000..0xBB000000`, `3,145,728` samples = `131 minutes` continuous `400 Hz`), formally verified against `3,040` movie-mode buffers (`0` overlaps) and guarded by live movie-pool checks (`[0x04431E60] == 2`) plus DRAM power client 4 hold (`0x013ADB58`).
+  - Flushes `.GCSV` text only at clip end in `128 KiB` sequential writes (`0` SD card calls during recording, including across FAT32 4 GB multi-file splits and dual-slot backup).
+- **Foolproof stabilization & stock-mode guards**:
+  - The camera's **IS Mode menu acts as the switch**: `6.2K 3:2` and `4K 3:2` clips with `IS Mode = OFF` (`eModeBlurringCorrect == 0`) emit `.GCSV`; enabling `IBIS/OIS` or `DIS`, or shooting a stock 16:9 / high-speed mode, automatically suppresses `.GCSV` generation and deletes any stale same-name `.GCSV` so Gyroflow never double-stabilizes footage.
+
 ---
 
 ## 3. Explicitly Infeasible / Out-of-Scope Specifications (Hardware & Firmware Proven)
@@ -80,3 +93,4 @@ Each item below has been ruled out by direct sensor register timing analysis, AA
 | **`4096 x 2730` or `4096 x 2736` (`4K 3:2` DCI-width variants)** | **Invalid Geometry** | `2730` is not divisible by `32`, `16`, or `8` (violating resizer block alignment and HEVC CTB boundaries). `4096 x 2736` requires `5,162` active sensor lines at 3:2 aspect, exceeding the sensor's **`5,152` active lines**. **`3840 x 2560`** is exact `3:2` (`1.5000`) and an exact multiple of `32` in both dimensions (`120 x 80` CTBs). |
 | **`400 Mbps` Bitrate** | **Unsupported in Firmware** | `400 Mbps` has no entry in the firmware's record-mode table (`0x014E6D98`) or encoder bitrate table (`0x03787B90`); selecting it causes table search loops to hang. Stock XP5 H.265 hardware tiers top out at **`360 Mbps`** (`50 / 100 / 200 / 360 Mbps`). |
 | **Internal `Apple ProRes` at `3:2`** | **Unsupported in Firmware** | Fujifilm X-T5 firmware contains no internal ProRes record-mode or codec UI entries (`ProRes` rows `7..9` are absent from X-T5 movie codec menus and have zero `3:2` entries in `0x014E6DAC`, hanging mode lookup). |
+| **Simultaneous Optical OIS + Post-Production Gyroflow Reverse-Compensation** | **Protocol / Hardware Limit** | Disassembling `TSK_LENSCOM` (`0x013EA058`) and Cortex-M4 (`0xBCC0`) confirms the body pre-divides pitch/yaw demand to OIS XF lenses with **zero real-time lens OIS element position feedback** back to the body. Leaving optical IS/OIS ON while applying raw-gyro stabilization in post causes unrecoverable double-compensation; Stage 3.4 therefore enforces `IS Mode = OFF` whenever `.GCSV` sidecars are written. |
