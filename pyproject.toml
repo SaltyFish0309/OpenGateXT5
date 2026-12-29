@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "OpenGateXT5"
-version = "0.3.0"
-description = "RAM-only full-sensor 3:2 Open Gate video mod (6240x4160) for Fujifilm X-T5 v4.32"
+version = "0.4.0"
+description = "RAM-only full-sensor 3:2 Open Gate video mod (6240x4160 & 3840x2560) with 400 Hz Gyroflow logging for Fujifilm X-T5 v4.32"
 readme = "README.md"
 license = { text = "GPL-3.0-only" }
 requires-python = ">=3.10"

@@ -57,6 +57,8 @@ RECR_SLOT_TABLE = 0x3310230
 RECR_SLOT_MODE_STRIDE = 0x5B8
 RECR_SLOT_TYPES = range(0x19, 0x56)
 RECR_MOVIE_MODE = 2
+RECR_OTHER_MODES = (0, 1, 3)
+MOVIE_VARIANTS = range(19)
 MANAGEMENT_TABLE = 0x3326AB8
 MANAGEMENT_END = 0x3FE00000
 PROTECTION_TABLE = 0x333A8F0
@@ -195,6 +197,15 @@ class Reservation(Span):
     """
 
     stock_aliases: frozenset[ListId] = frozenset()
+
+
+@dataclass(frozen=True)
+class MovieLease(Reservation):
+    """RAM without an owner in movie mode that a movie-only feature borrows for one clip.
+
+    Still capture and USB RAW use the same memory. The borrower must therefore check that the
+    movie pool is active and hold the DRAM channel while it uses the range.
+    """
 
 
 @dataclass(frozen=True)
@@ -767,6 +778,7 @@ class EncoderDriver:
 
 
 RESIDENT_LOADER = Reservation("FujiMod SD boot v2 resident loader", 0x00C90000, 0x00CD0000)
+GYRO_SAMPLE_LEASE = MovieLease("gyro sample log", 0xB8000000, 0xBB000000)
 
 BITSTREAM_HEAP = Span("RECR mode 2 heap", 0x81401000, 0x8D401000)
 
@@ -853,16 +865,26 @@ class FirmwareMemoryMap:
             label = f"ARM64 segment {segment.name}"
             yield Reservation(label, segment.base_address, segment.end_address)
 
-    def _read_recr_heaps(self) -> Iterator[Reservation]:
-        """Yield the RECR heaps that exist in movie image mode 2."""
-        descriptor = self.image.read_u64(RECR_HEAP_TABLE + 0x18 * RECR_MOVIE_MODE)[0]
+    def _read_recr_heaps(self, mode: int = RECR_MOVIE_MODE) -> Iterator[Reservation]:
+        """Yield the RECR heaps that exist in one image mode, by default in movie mode 2."""
+        descriptor = self.image.read_u64(RECR_HEAP_TABLE + 0x18 * mode)[0]
         pointers = self.image.read_u64(descriptor, CHANNEL_COUNT)
         counts = self.image.read_u32(descriptor + 32, CHANNEL_COUNT)
         for channel, (pointer, count) in enumerate(zip(pointers, counts, strict=True)):
             for index in range(count):
                 base, size = self.image.read_u64(pointer + 32 * index + 16, 2)
-                label = f"RECR mode 2 heap ch{channel}[{index}]"
+                label = f"RECR mode {mode} heap ch{channel}[{index}]"
                 yield self._recr_reservation(label, base, size)
+
+    def movie_variant_planes(self) -> Iterator[Plane]:
+        """Yield every buffer plane of all stock movie variants."""
+        for variant in MOVIE_VARIANTS:
+            for record in self._read_stock_lists(variant):
+                yield from record.planes()
+
+    def other_mode_heaps(self) -> tuple[Reservation, ...]:
+        """Return the heaps of the still and USB RAW modes, which movie mode leaves unused."""
+        return tuple(heap for mode in RECR_OTHER_MODES for heap in self._read_recr_heaps(mode))
 
     def _read_recr_slots(self) -> Iterator[Reservation]:
         """Yield every fixed RECR pool record that exists in movie image mode 2."""
@@ -995,6 +1017,34 @@ class MemoryVerifier:
             changes = {"index": index, "kind": raw_high.kind, "address_a": address}
             records.append(replace(first_tile, size_a=A265TILE_SLOT, **changes))
         return MemoryPlan(name, tuple(records), aencyc_slots, bounded_lists)
+
+    def verify_movie_lease(self, lease: MovieLease) -> tuple[int, tuple[str, ...]]:
+        """Return the number of movie owners compared with a lease and every rule it breaks.
+
+        The lease must be free of every movie buffer and fixed area, lie on whole pages inside one
+        DRAM channel, and lie completely inside each still or USB RAW heap that it touches.
+        """
+        plans = (self.stock_plan(), self.profile_a(), self.profile_b())
+        owners: tuple[Span, ...] = (
+            *self.memory_map.movie_variant_planes(),
+            *(plane for plan in plans for plane in plan.planes()),
+            *self.memory_map.reservations,
+            RESIDENT_LOADER,
+        )
+        name = lease.describe()
+        errors = [
+            f"{name} overlaps {owner.describe()}" for owner in owners if owner.overlaps(lease)
+        ]
+        if sum(channel.contains(lease) for channel in self.memory_map.channels) != 1:
+            errors.append(f"{name} is not inside a single DRAM channel")
+        if lease.size <= 0 or lease.start % PAGE or lease.end % PAGE:
+            errors.append(f"{name} does not cover whole 4 KiB pages")
+        errors += [
+            f"{name} lies only partly inside {heap.describe()}"
+            for heap in self.memory_map.other_mode_heaps()
+            if heap.overlaps(lease) and not heap.contains(lease)
+        ]
+        return len(owners), tuple(errors)
 
     def verify(self, plan: MemoryPlan) -> VerificationReport:
         """Run every invariant; the driver emulation needs a plan of valid shape."""

@@ -2,13 +2,14 @@
 
 [![CI](https://github.com/SaltyFish0309/OpenGateXT5/actions/workflows/ci.yml/badge.svg)](https://github.com/SaltyFish0309/OpenGateXT5/actions/workflows/ci.yml)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
-[![Target Firmware](https://img.shields.io/badge/Fujifilm%20X--T5-Ver.%204.32-darkgreen.svg)](analysis/STAGE3_HARDWARE_REPORT.md)
+[![Target Firmware](https://img.shields.io/badge/Fujifilm%20X--T5-Ver.%204.32-darkgreen.svg)](analysis/STAGE3_4_HARDWARE_REPORT.md)
 
-**RAM-only full-sensor 3:2 Open Gate video mod (`6240 x 4160` and oversampled `3840 x 2560`) for the Fujifilm X-T5 (official firmware Ver. 4.32).**
+**RAM-only full-sensor 3:2 Open Gate video mod (`6240 x 4160` and oversampled `3840 x 2560`) with automatic 400 Hz Gyroflow `.GCSV` logging for the Fujifilm X-T5 (official firmware Ver. 4.32).**
 
-`OpenGateXT5` unlocks the X-T5's uncropped 40 MP 3:2 BSI CMOS sensor (`7728 x 5152` active area) for Open Gate H.265 10-bit video in two sizes: **`6.2K 3:2` (`6240 x 4160`)** and oversampled **`4K 3:2` (`3840 x 2560`)**, at `23.98p`, `24p`, `25p` and `29.97p`. Both have their own Movie Mode menu entries, jump-free 3:2 LCD/EVF live view, aligned AF/face coordinates, in-camera playback, and automatic NVRAM stock-boot safety.
+`OpenGateXT5` unlocks the X-T5's uncropped 40 MP 3:2 BSI CMOS sensor (`7728 x 5152` active area) for Open Gate H.265 10-bit video in two sizes: **`6.2K 3:2` (`6240 x 4160`)** and oversampled **`4K 3:2` (`3840 x 2560`)**, at `23.98p`, `24p`, `25p` and `29.97p` — complete with dedicated Movie Mode menu entries, jump-free 3:2 LCD/EVF live view, aligned AF/face coordinates, in-camera playback, automatic NVRAM stock-boot safety, and **`400 Hz` Gyroflow `.GCSV` sidecar logging** for post-production rolling-shutter removal and stabilization.
 
-- **Hardware Verification Report (`v0.3.0` — Stage 3)**: [`analysis/STAGE3_HARDWARE_REPORT.md`](analysis/STAGE3_HARDWARE_REPORT.md)
+- **Latest Hardware Verification Report (`v0.4.0` — Stage 3.4 Gyroflow Logger)**: [`analysis/STAGE3_4_HARDWARE_REPORT.md`](analysis/STAGE3_4_HARDWARE_REPORT.md)
+- **Open Gate Matrix Hardware Verification Report (`v0.3.0` — Stage 3.3)**: [`analysis/STAGE3_HARDWARE_REPORT.md`](analysis/STAGE3_HARDWARE_REPORT.md)
 - **Earlier Hardware Verification Report (Stage 2)**: [`analysis/STAGE2_HARDWARE_REPORT.md`](analysis/STAGE2_HARDWARE_REPORT.md)
 - **Milestones & Hardware Limits Roadmap**: [`ROADMAP.md`](ROADMAP.md)
 - **Contribution Policy**: [`CONTRIBUTING.md`](CONTRIBUTING.md)
@@ -32,7 +33,7 @@ Prominent credit goes to **[`justjake/fujimod`](https://github.com/justjake/fuji
 
 ---
 
-## Hardware-Verified Capabilities (`v0.3.0` — Stage 3)
+## Hardware-Verified Capabilities (`v0.4.0` — Stage 3.4)
 
 Stage 3 was verified on a physical Fujifilm X-T5 (`Ver. 4.32`, `InternalVersion: 2.18`). [`analysis/STAGE3_HARDWARE_REPORT.md`](analysis/STAGE3_HARDWARE_REPORT.md) holds the stream diagnostics and live recorder telemetry. Not every combination below has its own test clip: [section 5 of the report](analysis/STAGE3_HARDWARE_REPORT.md#5-what-the-recorded-clips-cover) lists which were recorded on the camera and which passed emulated checks only.
 
@@ -64,13 +65,22 @@ Stage 3 was verified on a physical Fujifilm X-T5 (`Ver. 4.32`, `InternalVersion:
 - **Automatic NVRAM Stock-Boot Safety, Including `C1–C7`**:
   - The saved settings and the Movie Custom Banks `C1–C7` **always hold a stock 16:9 size** in place of a 3:2 one. Booting stock firmware without the SD card therefore never hits Fujifilm's invalid-setting system error `0x901C`.
 - **Formally Verified 4-Channel DRAM Layout**:
-  - `218` checked 32-bit word edits + `25` resident blobs inside `0x00C90000..0x00CD0000`, passing `13/13` formal DRAM collision and firmware validator (`0x013CF638`) checks. Recorder telemetry at `29.97p`: `DROP_FRM = 0`, `H265_max = 24–26 ms` and RAW conversion `31–32 ms` vs a `33.37 ms` frame budget. The endurance test (`5m21s` / `14.14 GB` at `23.98p`, 0 errors) was run on an earlier build.
+  - `220` checked 32-bit word edits + `26` resident blobs inside `0x00C90000..0x00CD0000` + `1` movie-only `48 MiB` sample lease (`0xB8000000..0xBB000000`), passing `13/13` formal DRAM collision checks, `3,040` movie-lease comparisons, and firmware validator (`0x013CF638`) checks. Recorder telemetry at `29.97p`: `DROP_FRM = 0`, `H265_max = 24–26 ms` and RAW conversion `31–32 ms` vs a `33.37 ms` frame budget. The endurance test (`5m21s` / `14.14 GB` at `23.98p`, 0 errors) was run on an earlier build.
+- **400 Hz Gyroflow `.GCSV` Sidecar Logging for Rolling-Shutter Removal (`Stage 3.4`)**:
+  - Whenever **`IS Mode = OFF`** in **`6.2K 3:2` or `4K 3:2`**, the camera records a `400.0 Hz` raw gyroscope log (`DSCFxxxx.GCSV`, **Gyroflow IMU Log v1.3**) alongside `DSCFxxxx.MOV` with hardware-calibrated **`orientation,yxZ`** and active-picture **`frame_readout_time`** (`30.91 ms` at `29.97p`, `36.49 ms` at `23.98p / 24p / 25p`).
+  - **Up to 131 minutes per take with zero mid-clip SD writes**: samples accumulate in `48 MiB` of non-cached DRAM Channel 2 during recording and flush in `128 KiB` chunks when the clip stops (supporting single-slot, dual-card backup, and FAT32 4 GB splits in emulation; hardware-tested past the 28 s Stage 1 limit at `61.4 s` / `24,568` samples).
+  - **Foolproof IS-ON & stock-mode guard**: the camera's **IS Mode menu is the toggle**. Turning `IBIS/OIS` or `DIS` **ON**, or recording in a stock 16:9 / high-speed mode, automatically suppresses `.GCSV` output (and deletes any stale same-name `.GCSV`) so Gyroflow never double-stabilizes footage.
+  - **Using `.GCSV` clips in [Gyroflow](https://gyroflow.xyz/) (`v1.7+`)**:
+    1. Drag `DSCFxxxx.MOV` into Gyroflow — it automatically loads `DSCFxxxx.GCSV` (`yxZ`, readout time and direction pre-filled).
+    2. Because Fujifilm's `.MOV` metadata does not record the active zoom focal length, load a rectilinear (`"distortion_model": "opencv_standard"`, `"distortion_coeffs": [0.0, 0.0, 0.0, 0.0]`) lens preset with `fx = fy = (focal_mm / 23.5) * width` (`width = 6240` or `3840`, principal point `[width / 2, height / 2]`).
+    3. Click **Auto sync** once per clip (initial offset is around `-150` to `-195 ms`).
+    4. Set Smoothing to **`No smoothing`** (`~6%` static crop, or `Dynamic zoom` for `0–1%` crop during gentle motion) for pure rolling-shutter ("jello") straightening (`97–99%` rotational lean removed), or **`Default`** smoothing for full handheld stabilization.
 
 ---
 
 ## Known Limitations & Shooting Constraints
 
-1. **Rolling Shutter (`37.60 ms` or `31.85 ms`)**: At `23.98p`, `24p` and `25p` the sensor is read in 12 bit (`Row 28` registers, `510` clocks/line at `72 MHz` across `5,308` lines), which takes **37.60 ms**. At `29.97p` it is read in 10 bit (`432` clocks/line), which takes **31.85 ms**, 15.3% less. Both are slower than stock cropped `6.2K 16:9` (~26.0 ms), in both 3:2 sizes, so fast pans or whip movements show stronger rolling shutter ("jello").
+1. **Rolling Shutter (`36.49 ms` active / `37.60 ms` total in 12-bit; `30.91 ms` active / `31.85 ms` total in 10-bit) & IMU `±143°/s` Ceiling**: Full-sensor 3:2 readout is slower than stock cropped `6.2K 16:9` (~24.9 ms active), so fast pans show stronger rolling shutter ("jello"). In **Stage 3.4** (`--preset 3.4`), shooting with **`IS Mode = OFF`** writes a `400 Hz` `.GCSV` sidecar that straightens rotational rolling shutter in Gyroflow — keep pan speed below **`~140°/s`**, as the X-T5 IMU hardware clips above `±143°/s`.
 2. **PC GPU Hardware Decoding**: **`H.265 4:2:0 10-bit`** decodes natively on NVIDIA GeForce RTX 40-series cards and is the best choice for editing there. **`H.265 4:2:2 10-bit`** still has no hardware decoding on GeForce RTX 40-series (and older) and most AMD GPUs, so it needs CPU decoding or proxies in NLEs. Apple Silicon and Intel Quick Sync / Arc decode 4:2:2 10-bit in hardware.
 3. **Power-Cycle Reset to 16:9**: By design (for NVRAM stock-boot safety), restarting the camera changes `6.2K 3:2` to `6.2K 16:9` and `4K 3:2` to `4K HQ 16:9`, even when the boot SD card remains inserted. The same applies to 3:2 sizes stored in `C1–C7`. Re-select the 3:2 size after powering on.
 4. **RAW Buffer Slot Count**: Enlarged `60 MiB` (`0x3C00000`) full-sensor RAW slots allocate **6 slots** (3 on DRAM Ch2 + 3 on DRAM Ch3) across `6.2K` and `4K HQ` (compared to 10 smaller cropped slots in stock firmware).
@@ -118,25 +128,25 @@ Stage 3 was verified on a physical Fujifilm X-T5 (`Ver. 4.32`, `InternalVersion:
    fujimod-sd-card sd-boot-v1-startup xt5-432 firmware/FWUP0030.DAT .tools/sd-boot-v1-stock
    ```
    *(Expected stock `ffboot.bin` SHA-256: `776150e1368ad7ed5f7dc3bf180e3bc99f6adbd4d0e65070d9da0ac9d3b25987`.)*
-4. **Compile and formally verify the full Stage 3 SD Boot bundle**:
+4. **Compile and formally verify the full Stage 3.4 SD Boot bundle**:
    ```bash
-   python -m opengate.stage3_patch build --preset 3.3 \
-     --out-dir .tools/sd-boot-v1-stage3-3 \
+   python -m opengate.stage3_patch build --preset 3.4 \
+     --out-dir .tools/sd-boot-v1-stage3-4 \
      --stock-ffboot .tools/sd-boot-v1-stock/ffboot.bin \
      --fw-dat firmware/FWUP0030.DAT \
      --sd-card-exe .tools/fujimod/target/release/fujimod-sd-card
    ```
-   *(On Windows, pass `.tools/fujimod/target/release/fujimod-sd-card.exe` or omit `--stock-ffboot`, `--fw-dat`, and `--sd-card-exe` to use those exact default paths.)*
+   *(On Windows, pass `.tools/fujimod/target/release/fujimod-sd-card.exe` or omit `--stock-ffboot`, `--fw-dat`, and `--sd-card-exe` to use those exact default paths. Pass `--preset 3.3` if you want the `v0.3.0` Open Gate matrix without the Gyroflow `.GCSV` logger.)*
 
-   - **Always pass `--preset 3.3`.** Without it the command builds preset `3.1`, which has neither `29.97p` nor `4K 3:2`.
+   - **Always pass `--preset 3.4` (or `--preset 3.3`).** Without `--preset`, the command builds preset `3.1`, which has neither `29.97p`, `4K 3:2`, nor the Gyroflow logger.
    - **The unpacked streams from step 2 are required.** The two `4K 3:2` icons are composed during the build from outlines in your own firmware (`firmware/unpacked`), and their SHA-256 is checked. The build stops with an error if the streams are missing or belong to another version.
 5. **Copy BOTH files together to the root of the Slot 1 FAT32 Boot Card and verify SHA-256**:
-   Copy **both** `marble_init.bin` and `ffboot.bin` from `.tools/sd-boot-v1-stage3-3/sd_card/` to the root directory (`\`) of your Slot 1 FAT32 card (never mix files across different builds), eject cleanly, and verify their hashes match `.tools/sd-boot-v1-stage3-3/stage3_3_build_manifest.json`:
+   Copy **both** `marble_init.bin` and `ffboot.bin` from `.tools/sd-boot-v1-stage3-4/sd_card/` to the root directory (`\`) of your Slot 1 FAT32 card (never mix files across different builds), eject cleanly, and verify their hashes match `.tools/sd-boot-v1-stage3-4/stage3_4_build_manifest.json`:
 
-   | Slot 1 Root File | Size (bytes) | Expected Stage 3.3 SHA-256 |
+   | Slot 1 Root File | Size (bytes) | Expected Stage 3.4 (`v0.4.0`) SHA-256 |
    |---|---:|---|
-   | `marble_init.bin` | `145,408` | `1bac663a94bcca12c6b18ca417bb0df4a6369ede0842d516e18163913a3a1dc8` |
-   | `ffboot.bin` | `96,747,520` | `53b38f9c056752fead1e116149d0890ac11c7f49c23c8c623c3589fb0e07b550` |
+   | `marble_init.bin` | `145,408` | `94a3bc3d0628bb3e642323d7f4a707c882f4a2e9ddbed998bba378b0bb5703a4` |
+   | `ffboot.bin` | `96,747,520` | `85555a3ffde04138599adaf8f257715c0ab4fb31a92bed08b8daa8687ebf7e4c` |
 
 ### 4. Booting into OpenGateXT5 (Battery Re-Insert SD Boot Procedure)
 
@@ -146,7 +156,7 @@ SD Boot v1 runs from the X-Processor 5 cold-reset ROM sequence, which only trigg
 2. **Unplug any USB-C or HDMI cables** from the camera body.
 3. Open the battery door and **remove the NP-W235 battery** (wait ~2 seconds).
 4. Insert your **Slot 1 FAT32 Boot Card** (containing `marble_init.bin` + `ffboot.bin`) and your **Slot 2 exFAT V60+ Recording Card**.
-5. **Re-insert the battery**, close the battery door, and switch the power lever **ON**.
+5. **Re-insert the battery** and close the battery door. **Press in and hold both the front and rear command dials** while you switch the power lever **ON**, then release them.
 6. The rear **indicator LED lights solid green** while the loader streams the 96.7 MB patched RAM image from Slot 1 into DRAM (**~5–15 seconds** while the screen remains dark), then extinguishes as the normal Fujifilm UI appears.
 
 *(Note: A normal power-off / power-on without pulling the battery boots stock internal flash firmware. Always pull and re-insert the battery when you want to boot from the Slot 1 SD card.)*
@@ -175,7 +185,8 @@ See **[`ROADMAP.md`](ROADMAP.md)** for the complete technical roadmap, frame-tim
 | **Stage 3.1** | `main` | **Done (Hardware Verified)** | `6.2K 3:2` **`H.265 4:2:0 10-bit Long GOP`** (native NVIDIA RTX 40-series GPU decode, -25% YC DRAM bandwidth), `50 / 100 / 200 / 360 Mbps`, **`24.00p` & `25.00p`** (12-bit full-sensor), C1–C7 custom bank safety. |
 | **Stage 3.2** | `main` | **Done (Hardware Verified)** | `6.2K 3:2` **`29.97p`** via 10-bit full-sensor readout (spare `Row 94` with `Row 49` registers, `31.85 ms` rolling shutter = `15.3%` less than 12-bit), measured RAW-to-YC time `32 ms` (`< 33.37 ms`). |
 | **Stage 3.3** | `main` | **Done (Hardware Verified)** | Oversampled **`4K 3:2` (`3840 x 2560`)** from the full sensor with `H.265 4:2:2 / 4:2:0 10-bit` in **Long GOP (`50–360 Mbps`)** and **`All-Intra` (`360 Mbps`)**, `23.98p–29.97p`, 9th menu row + custom `4K 3:2` icons, Touch-AF fix. |
-| **Out of Scope** | — | **Proven Infeasible** | `50p / 59.94p` full-sensor Open Gate (31.40 fps sensor ceiling), `H.264` at `6.2K 3:2` or `3840 x 2560` (2160px H.264 height cap), `6.2K 3:2 All-Intra`, un-oversampled `7.7K` / 40 MP, `4096 x 2730/2736`, `400 Mbps`, internal `ProRes` 3:2 — full proofs in [`ROADMAP.md`](ROADMAP.md). |
+| **Stage 3.4** | `main` | **Done (Hardware Verified)** | **`400 Hz` Gyroflow `.GCSV` sidecar logger** (`orientation,yxZ`, `30.91 / 36.49 ms` active readout, `48 MiB` / `131-min` movie DRAM lease, `128 KiB` chunked writer, automatic IS-ON & stock-mode suppression, clean Movie-to-Still lease release). |
+| **Out of Scope** | — | **Proven Infeasible** | `50p / 59.94p` full-sensor Open Gate (31.40 fps sensor ceiling), `H.264` at `6.2K 3:2` or `3840 x 2560` (2160px H.264 height cap), `6.2K 3:2 All-Intra`, un-oversampled `7.7K` / 40 MP, `4096 x 2730/2736`, `400 Mbps`, internal `ProRes` 3:2, simultaneous lens OIS + Gyroflow reverse-compensation — full proofs in [`ROADMAP.md`](ROADMAP.md). |
 
 ---
 
@@ -198,4 +209,4 @@ python -m opengate.verify_all
 
 ## Contributing
 
-External code contributions and pull requests are **currently closed** while the core patch compiler architecture and Stage 3 specification matrix are under active development and physical hardware validation. Contribution guidelines will open once Stage 3 stabilizes. See [`CONTRIBUTING.md`](CONTRIBUTING.md) for details.
+External code contributions and pull requests are **currently closed** while the core patch compiler architecture and hardware verification suite continue evolving. See [`CONTRIBUTING.md`](CONTRIBUTING.md) for details.
